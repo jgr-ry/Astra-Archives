@@ -1,0 +1,141 @@
+import { app, BrowserWindow, Menu, nativeTheme, session, shell } from 'electron'
+import { promises as fs, existsSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { IPC } from '@shared/api'
+import { cleanupStaleTemps } from '@core/files/atomic'
+import { sanitizeLibrary } from '@core/files/library'
+import { formatFromExtension } from '@core/formats/registry'
+import { sanitizeSettings } from '@core/settings'
+import { registerIpc, type MainContext } from './ipc'
+import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol'
+import { JsonStore } from './store'
+import { FileWatcher } from './watcher'
+
+const isDev = !!process.env['ELECTRON_RENDERER_URL']
+
+/** Mica requiere Windows 11 (compilación 22000 o superior). */
+function supportsMica(): boolean {
+  if (process.platform !== 'win32') return false
+  const build = Number(os.release().split('.')[2] ?? 0)
+  return build >= 22000
+}
+
+/** Archivos pasados por línea de comandos (doble clic en el Explorador o «Abrir con»). */
+function filesFromArgv(argv: string[]): string[] {
+  return argv
+    .slice(app.isPackaged ? 1 : 2)
+    .filter((a) => !a.startsWith('-') && formatFromExtension(a) && path.isAbsolute(a) && existsSync(a))
+    .map((a) => path.resolve(a))
+}
+
+registerAppScheme()
+
+// Las pruebas automáticas usan una carpeta de datos aislada para no tocar la del usuario.
+if (process.env['ASTRA_USER_DATA']) app.setPath('userData', process.env['ASTRA_USER_DATA'])
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  let mainWindow: BrowserWindow | null = null
+  const ctx: Partial<MainContext> & { pendingOpens: string[]; granted: Set<string> } = {
+    pendingOpens: filesFromArgv(process.argv),
+    granted: new Set()
+  }
+  ctx.pendingOpens.forEach((p) => ctx.granted.add(p))
+
+  app.on('second-instance', (_e, argv) => {
+    const files = filesFromArgv(argv)
+    files.forEach((p) => ctx.granted.add(p))
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+      if (files.length) mainWindow.webContents.send(IPC.openRequest, files)
+    }
+  })
+
+  const createWindow = (settings: JsonStore<import('@shared/types').Settings>) => {
+    const mica = supportsMica()
+    ctx.mica = mica
+    const dark =
+      settings.get().theme === 'dark' || (settings.get().theme === 'system' && nativeTheme.shouldUseDarkColors)
+
+    mainWindow = new BrowserWindow({
+      width: 1360,
+      height: 860,
+      minWidth: 900,
+      minHeight: 600,
+      show: false,
+      title: 'Astra Archives',
+      backgroundColor: mica ? '#00000000' : dark ? '#1c1c1e' : '#f5f5f7',
+      ...(process.platform === 'win32'
+        ? {
+            titleBarStyle: 'hidden' as const,
+            titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f5f5f7' : '#1d1d1f', height: 44 },
+            ...(mica ? { backgroundMaterial: 'mica' as const } : {})
+          }
+        : process.platform === 'darwin'
+          ? { titleBarStyle: 'hiddenInset' as const }
+          : {}),
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        spellcheck: true
+      }
+    })
+
+    mainWindow.once('ready-to-show', () => mainWindow?.show())
+    mainWindow.on('closed', () => {
+      mainWindow = null
+    })
+
+    // La ventana nunca navega fuera de la aplicación; los enlaces externos se abren en el navegador.
+    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    mainWindow.webContents.on('will-navigate', (event, url) => {
+      const allowed = isDev ? url.startsWith(process.env['ELECTRON_RENDERER_URL']!) : url.startsWith(APP_ORIGIN)
+      if (!allowed) event.preventDefault()
+    })
+
+    if (isDev) void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']!)
+    else void mainWindow.loadURL(`${APP_ORIGIN}/index.html`)
+  }
+
+  void app.whenReady().then(async () => {
+    app.setAppUserModelId('com.jgrry.astraarchives')
+    if (!isDev) serveRenderer(path.join(__dirname, '../renderer'))
+    // Sin menú nativo: la aplicación tiene sus propios atajos y así Ctrl +/− no amplía toda la ventana.
+    if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
+
+    // Ningún permiso del navegador (cámara, micrófono, ubicación…) se concede a la interfaz.
+    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+
+    const userData = app.getPath('userData')
+    const dirs = { versions: path.join(userData, 'versiones'), recovery: path.join(userData, 'recuperacion') }
+    await fs.mkdir(dirs.versions, { recursive: true })
+    await fs.mkdir(dirs.recovery, { recursive: true })
+    await cleanupStaleTemps(userData)
+
+    const library = await JsonStore.load(path.join(userData, 'biblioteca.json'), sanitizeLibrary)
+    const settings = await JsonStore.load(path.join(userData, 'ajustes.json'), sanitizeSettings)
+    const watcher = new FileWatcher((event) => mainWindow?.webContents.send(IPC.filesExternalChange, event))
+
+    Object.assign(ctx, { library, settings, watcher, dirs, window: () => mainWindow })
+    registerIpc(ctx as MainContext)
+    createWindow(settings)
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow(settings)
+    })
+    app.on('before-quit', () => watcher.dispose())
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+}
