@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest'
+import { dateToSerial } from '../../src/core/sheets/dates'
+import { calc } from './util'
+
+const d = (y: number, m: number, day: number) => dateToSerial(y, m, day)!
+
+function cases(title: string, list: [string, unknown, Record<string, unknown>?][]) {
+  describe(title, () => {
+    for (const [f, want, data] of list) {
+      it(`${f} = ${String(want)}`, () => {
+        const got = calc(f, (data ?? {}) as Record<string, never>)
+        if (typeof want === 'number' && typeof got === 'number') expect(got).toBeCloseTo(want, 9)
+        else expect(got).toEqual(want)
+      })
+    }
+  })
+}
+
+cases('texto', [
+  ['CONCAT("a";1;VERDADERO)', 'a1VERDADERO'],
+  ['CONCAT(A1:B2)', 'xyzw', { A1: 'x', B1: 'y', A2: 'z', B2: 'w' }],
+  ['CONCATENAR("Hola";" ";"mundo")', 'Hola mundo'],
+  ['CONCATENAR(1,5;"€")', '1,5€'],
+  ['UNIRCADENAS(", ";VERDADERO;A1:A4)', 'a, b, d', { A1: 'a', A2: 'b', A4: 'd' }],
+  ['UNIRCADENAS("-";FALSO;A1:A3)', 'a--c', { A1: 'a', A3: 'c' }],
+  ['IZQUIERDA("Astra";3)', 'Ast'],
+  ['IZQUIERDA("Astra")', 'A'],
+  ['IZQUIERDA("Astra";10)', 'Astra'],
+  ['IZQUIERDA("Astra";-1)', '#¡VALOR!'],
+  ['DERECHA("Astra";2)', 'ra'],
+  ['DERECHA("Astra";0)', ''],
+  ['EXTRAE("Archivos";3;4)', 'chiv'],
+  ['EXTRAE("Archivos";20;4)', ''],
+  ['EXTRAE("Archivos";0;4)', '#¡VALOR!'],
+  ['LARGO("año")', 3],
+  ['LARGO(1234,5)', 6],
+  ['LARGO("")', 0],
+  ['MINUSC("ÑANDÚ")', 'ñandú'],
+  ['MAYUSC("ñandú")', 'ÑANDÚ'],
+  ['NOMPROPIO("josé  maría o\'neil")', "José  María O'Neil"],
+  ['NOMPROPIO("2a prueba")', '2A Prueba'],
+  ['ESPACIOS("  hola   mundo  ")', 'hola mundo'],
+  ['LIMPIAR("a"&CARACTER(9)&"b")', 'ab'],
+  ['SUSTITUIR("a-b-c";"-";"+")', 'a+b+c'],
+  ['SUSTITUIR("a-b-c";"-";"+";2)', 'a-b+c'],
+  ['SUSTITUIR("a-b-c";"-";"+";5)', 'a-b-c'],
+  ['SUSTITUIR("abc";"";"x")', 'abc'],
+  ['REEMPLAZAR("abcdef";2;3;"X")', 'aXef'],
+  ['REEMPLAZAR("abc";0;1;"X")', '#¡VALOR!'],
+  ['ENCONTRAR("b";"abcb")', 2],
+  ['ENCONTRAR("b";"abcb";3)', 4],
+  ['ENCONTRAR("B";"abc")', '#¡VALOR!'],
+  ['ENCONTRAR("";"abc")', 1],
+  ['HALLAR("B";"abc")', 2],
+  ['HALLAR("c?";"abcd")', 3],
+  ['HALLAR("x*z";"axyzb")', 2],
+  ['HALLAR("~?";"a?b")', 2],
+  ['HALLAR("z";"abc")', '#¡VALOR!'],
+  ['TEXTO(1234,567;"#.##0,00")', '1.234,57'],
+  ['TEXTO(0,256;"0,0%")', '25,6%'],
+  ['TEXTO(46000;"dd/mm/aaaa")', '09/12/2025'],
+  ['TEXTO(46000;"dddd")', 'martes'],
+  ['TEXTO(46000;"mmmm")', 'diciembre'],
+  ['TEXTO(0,5;"hh:mm")', '12:00'],
+  ['TEXTO("12";"000")', '012'],
+  ['TEXTO("abc";"0")', 'abc'],
+  ['VALOR("1.234,5")', 1234.5],
+  ['VALOR("50%")', 0.5],
+  ['VALOR("15/03/2026")', d(2026, 3, 15)],
+  ['VALOR("abc")', '#¡VALOR!'],
+  ['VALOR("")', '#¡VALOR!'],
+  ['REPETIR("ab";3)', 'ababab'],
+  ['REPETIR("ab";0)', ''],
+  ['REPETIR("ab";-1)', '#¡VALOR!'],
+  ['IGUAL("Abc";"Abc")', true],
+  ['IGUAL("Abc";"abc")', false],
+  ['CARACTER(65)', 'A'],
+  ['CARACTER(128)', '€'],
+  ['CARACTER(0)', '#¡VALOR!'],
+  ['CODIGO("A")', 65],
+  ['CODIGO("€")', 128],
+  ['CODIGO("")', '#¡VALOR!'],
+  ['T("x")', 'x'],
+  ['T(1)', ''],
+  ['N(VERDADERO)', 1],
+  ['N("x")', 0],
+  ['"a"&1/0', '#¡DIV/0!']
+])
+
+cases('fechas y horas', [
+  ['FECHA(2026;3;15)', d(2026, 3, 15)],
+  ['FECHA(2026;13;1)', d(2027, 1, 1)],
+  ['FECHA(2026;1;0)', d(2025, 12, 31)],
+  ['FECHA(2026;0;1)', d(2025, 12, 1)],
+  ['FECHA(1900;1;1)', 1],
+  ['FECHA(1900;2;29)', 60],
+  ['FECHA(1900;3;1)', 61],
+  ['FECHA(1900;3;0)', 60],
+  ['FECHA(126;1;1)', d(2026, 1, 1)],
+  ['FECHA(10000;1;1)', '#¡NUM!'],
+  ['FECHA(-1;1;1)', '#¡NUM!'],
+  ['NSHORA(12;30;0)', 0.5208333333],
+  ['NSHORA(25;0;0)', 1 / 24],
+  ['NSHORA(0;-1;0)', '#¡NUM!'],
+  ['AÑO(FECHA(2026;3;15))', 2026],
+  ['MES(FECHA(2026;3;15))', 3],
+  ['DIA(FECHA(2026;3;15))', 15],
+  ['DIA(60)', 29],
+  ['MES(60)', 2],
+  ['AÑO("15/03/2026")', 2026],
+  ['AÑO("abc")', '#¡VALOR!'],
+  ['AÑO(-1)', '#¡NUM!'],
+  ['HORA(0,75)', 18],
+  ['MINUTO(NSHORA(10;45;30))', 45],
+  ['SEGUNDO(NSHORA(10;45;30))', 30],
+  ['HORA("14:30")', 14],
+  ['DIASEM(FECHA(2026;3;15))', 1],
+  ['DIASEM(FECHA(2026;3;16))', 2],
+  ['DIASEM(FECHA(2026;3;15);2)', 7],
+  ['DIASEM(FECHA(2026;3;16);2)', 1],
+  ['DIASEM(FECHA(2026;3;16);3)', 0],
+  ['DIASEM(FECHA(2026;3;16);11)', 1],
+  ['DIASEM(FECHA(2026;3;16);5)', '#¡NUM!'],
+  ['NUM.DE.SEMANA(FECHA(2026;1;1))', 1],
+  ['NUM.DE.SEMANA(FECHA(2026;1;4))', 2],
+  ['NUM.DE.SEMANA(FECHA(2026;1;4);2)', 1],
+  ['NUM.DE.SEMANA(FECHA(2026;3;15);21)', 11],
+  ['NUM.DE.SEMANA(FECHA(2027;1;1);21)', 53],
+  ['FECHA.MES(FECHA(2026;1;31);1)', d(2026, 2, 28)],
+  ['FECHA.MES(FECHA(2024;3;31);-1)', d(2024, 2, 29)],
+  ['FECHA.MES(FECHA(2026;3;15);12)', d(2027, 3, 15)],
+  ['FIN.MES(FECHA(2026;2;10);0)', d(2026, 2, 28)],
+  ['FIN.MES(FECHA(2026;2;10);1)', d(2026, 3, 31)],
+  ['FIN.MES(FECHA(2026;2;10);-2)', d(2025, 12, 31)],
+  ['SIFECHA(FECHA(2020;5;10);FECHA(2026;3;15);"Y")', 5],
+  ['SIFECHA(FECHA(2020;5;10);FECHA(2026;3;15);"M")', 70],
+  ['SIFECHA(FECHA(2020;5;10);FECHA(2026;3;15);"D")', d(2026, 3, 15) - d(2020, 5, 10)],
+  ['SIFECHA(FECHA(2020;5;10);FECHA(2026;3;15);"YM")', 10],
+  ['SIFECHA(FECHA(2020;5;10);FECHA(2026;3;15);"MD")', 5],
+  ['SIFECHA(FECHA(2020;5;10);FECHA(2026;3;15);"YD")', 309],
+  ['SIFECHA(FECHA(2026;3;15);FECHA(2020;5;10);"Y")', '#¡NUM!'],
+  ['SIFECHA(1;2;"Q")', '#¡NUM!'],
+  ['DIAS.LAB(FECHA(2026;3;2);FECHA(2026;3;13))', 10],
+  ['DIAS.LAB(FECHA(2026;3;13);FECHA(2026;3;2))', -10],
+  ['DIAS.LAB(FECHA(2026;3;2);FECHA(2026;3;13);FECHA(2026;3;5))', 9],
+  ['DIAS.LAB(FECHA(2026;3;2);FECHA(2026;3;13);A1:A2)', 8, { A1: d(2026, 3, 5), A2: d(2026, 3, 6) }],
+  ['DIAS.LAB(FECHA(2026;3;14);FECHA(2026;3;15))', 0],
+  ['DIA.LAB(FECHA(2026;3;13);1)', d(2026, 3, 16)],
+  ['DIA.LAB(FECHA(2026;3;16);-1)', d(2026, 3, 13)],
+  ['DIAS(FECHA(2026;3;15);FECHA(2026;1;1))', 73],
+  ['DIAS("15/03/2026";"01/01/2026")', 73],
+  ['FECHANUMERO("15/03/2026")', d(2026, 3, 15)],
+  ['FECHANUMERO("hola")', '#¡VALOR!'],
+  ['HORANUMERO("18:00")', 0.75]
+])
+
+describe('HOY y AHORA', () => {
+  it('usan la fecha y hora de referencia', () => {
+    expect(calc('HOY()')).toBe(d(2026, 3, 15))
+    expect(calc('AHORA()')).toBe(d(2026, 3, 15) + 0.5)
+    expect(calc('HOY()-FECHA(2026;1;1)')).toBe(73)
+  })
+})
+
+cases('información', [
+  ['ESBLANCO(A1)', true],
+  ['ESBLANCO(A1)', false, { A1: '=""' }],
+  ['ESBLANCO("")', false],
+  ['ESNUMERO(5)', true],
+  ['ESNUMERO("5")', false],
+  ['ESNUMERO(A1)', true, { A1: 46000 }],
+  ['ESTEXTO("a")', true],
+  ['ESTEXTO(A1)', false],
+  ['ESNOTEXTO(1)', true],
+  ['ESLOGICO(FALSO)', true],
+  ['ESERROR(1/0)', true],
+  ['ESERROR(#N/D)', true],
+  ['ESERROR(1)', false],
+  ['ESERROR(A1)', true, { A1: '=1/0' }],
+  ['ESERR(#N/D)', false],
+  ['ESERR(1/0)', true],
+  ['ESNOD(#N/D)', true],
+  ['ESNOD(BUSCARV(9;A1:B1;2;0))', true, { A1: 1, B1: 2 }],
+  ['ESNOD(1/0)', false],
+  ['ES.PAR(4)', true],
+  ['ES.IMPAR(-3)', true],
+  ['ES.PAR("x")', '#¡VALOR!'],
+  ['NOD()', '#N/D'],
+  ['SUMA(--ESNUMERO(A1:A3))', 2, { A1: 1, A2: 'x', A3: 3 }]
+])
