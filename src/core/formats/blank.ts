@@ -1,7 +1,7 @@
 import { Document, Packer, Paragraph } from 'docx'
 import ExcelJS from 'exceljs'
 import PptxGenJS from 'pptxgenjs'
-import { PDFDocument, PageSizes } from 'pdf-lib'
+import { PDFDocument, PageSizes } from '@cantoo/pdf-lib'
 import type { DocKind } from '@shared/types'
 
 const CREATOR = 'Astra Archives'

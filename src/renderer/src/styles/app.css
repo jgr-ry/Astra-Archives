@@ -1060,6 +1060,82 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* ── Barra común de los editores ─────────────────────────────────────── */
+
+.doc-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
+}
+.doc-bar-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.doc-bar-title strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-bar-title span {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.doc-bar-title span.unsaved {
+  color: var(--text-2);
+}
+.doc-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.doc-banner {
+  margin: 10px 16px 0;
+  flex: none;
+}
+.tab .tab-dirty {
+  background: var(--accent);
+}
+
+.dialog-list,
+.recovery-list {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dialog-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.recovery-list li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.recovery-list strong {
+  display: block;
+  font-weight: 600;
+}
+.recovery-list span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
 /* ── Visor PDF ───────────────────────────────────────────────────────── */
 
 .pdf {

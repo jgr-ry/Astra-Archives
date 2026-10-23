@@ -129,3 +129,31 @@ export interface AppInfo {
   mica: boolean
   documentsDir: string
 }
+
+/** Opciones para convertir HTML en PDF (ver app.printToPdf). Medidas de pageSize en pulgadas. */
+export interface PrintOptions {
+  pageSize?: 'A3' | 'A4' | 'A5' | 'Legal' | 'Letter' | 'Tabloid' | { width: number; height: number }
+  landscape?: boolean
+  /** Por defecto se usan las páginas y márgenes definidos con @page en el CSS. */
+  preferCSSPageSize?: boolean
+  /** Márgenes en pulgadas; por defecto 0 (los pone el CSS con @page). */
+  margins?: { top?: number; bottom?: number; left?: number; right?: number }
+}
+
+/** Archivo elegido por el usuario con su contenido (insertar imágenes, unir PDF…). */
+export interface PickedFile {
+  path: string
+  name: string
+  bytes: Uint8Array
+}
+
+export interface SavedFile {
+  path: string
+  name: string
+  stamp: FileStamp
+}
+
+export interface FileFilter {
+  name: string
+  extensions: string[]
+}

@@ -7,6 +7,7 @@ import { cleanupStaleTemps } from '@core/files/atomic'
 import { sanitizeLibrary } from '@core/files/library'
 import { formatFromExtension } from '@core/formats/registry'
 import { sanitizeSettings } from '@core/settings'
+import { attachContextMenu } from './contextMenu'
 import { registerIpc, type MainContext } from './ipc'
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol'
 import { JsonStore } from './store'
@@ -40,7 +41,9 @@ if (!app.requestSingleInstanceLock()) {
   let mainWindow: BrowserWindow | null = null
   const ctx: Partial<MainContext> & { pendingOpens: string[]; granted: Set<string> } = {
     pendingOpens: filesFromArgv(process.argv),
-    granted: new Set()
+    granted: new Set(),
+    unsaved: 0,
+    allowClose: false
   }
   ctx.pendingOpens.forEach((p) => ctx.granted.add(p))
 
@@ -88,6 +91,14 @@ if (!app.requestSingleInstanceLock()) {
     })
 
     mainWindow.once('ready-to-show', () => mainWindow?.show())
+    attachContextMenu(mainWindow)
+
+    // Con cambios sin guardar, cerrar la ventana pregunta antes (la interfaz muestra el diálogo).
+    mainWindow.on('close', (event) => {
+      if (ctx.allowClose || !ctx.unsaved) return
+      event.preventDefault()
+      mainWindow?.webContents.send(IPC.closeRequest)
+    })
     mainWindow.on('closed', () => {
       mainWindow = null
     })

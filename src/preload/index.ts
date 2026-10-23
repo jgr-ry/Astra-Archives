@@ -12,7 +12,18 @@ const api: AstraApi = {
     info: () => ipcRenderer.invoke(IPC.appInfo),
     takePendingOpens: () => ipcRenderer.invoke(IPC.takePendingOpens),
     onOpenRequest: (cb) => subscribe(IPC.openRequest, cb),
-    setTitleBarTheme: (theme) => ipcRenderer.send(IPC.titleBarTheme, theme)
+    setTitleBarTheme: (theme) => ipcRenderer.send(IPC.titleBarTheme, theme),
+    setUnsavedCount: (n) => ipcRenderer.send(IPC.unsavedCount, n),
+    onCloseRequest: (cb) => subscribe(IPC.closeRequest, cb),
+    forceClose: () => ipcRenderer.send(IPC.forceClose),
+    printToPdf: (html, options) => ipcRenderer.invoke(IPC.printToPdf, html, options),
+    printHtml: (html, options) => ipcRenderer.invoke(IPC.printHtml, html, options)
+  },
+  invoke: (channel, ...args) => {
+    if (typeof channel !== 'string' || !channel.startsWith('mod:')) {
+      return Promise.reject(new Error(`Canal no permitido: ${String(channel)}`))
+    }
+    return ipcRenderer.invoke(channel, ...args)
   },
   files: {
     openDialog: () => ipcRenderer.invoke(IPC.filesOpenDialog),
@@ -20,6 +31,9 @@ const api: AstraApi = {
     readBytes: (path) => ipcRenderer.invoke(IPC.filesReadBytes, path),
     create: (kind) => ipcRenderer.invoke(IPC.filesCreate, kind),
     save: (path, data, expected) => ipcRenderer.invoke(IPC.filesSave, path, data, expected),
+    saveAs: (options, data) => ipcRenderer.invoke(IPC.filesSaveAs, options, data),
+    saveMany: (options, files) => ipcRenderer.invoke(IPC.filesSaveMany, options, files),
+    pick: (options) => ipcRenderer.invoke(IPC.filesPick, options),
     rename: (path, newName) => ipcRenderer.invoke(IPC.filesRename, path, newName),
     duplicate: (path) => ipcRenderer.invoke(IPC.filesDuplicate, path),
     trash: (path) => ipcRenderer.invoke(IPC.filesTrash, path),
@@ -39,6 +53,8 @@ const api: AstraApi = {
   },
   recovery: {
     list: () => ipcRenderer.invoke(IPC.recoveryList),
+    save: (snapshot, data) => ipcRenderer.invoke(IPC.recoverySave, snapshot, data),
+    read: (id) => ipcRenderer.invoke(IPC.recoveryRead, id),
     discard: (id) => ipcRenderer.invoke(IPC.recoveryDiscard, id)
   },
   settings: {

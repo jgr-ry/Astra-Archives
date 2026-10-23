@@ -1,5 +1,9 @@
 import type {
   AppInfo,
+  FileFilter,
+  PickedFile,
+  PrintOptions,
+  SavedFile,
   DocKind,
   FileStamp,
   FolderFile,
@@ -22,7 +26,18 @@ export interface AstraApi {
     takePendingOpens(): Promise<string[]>
     onOpenRequest(cb: (paths: string[]) => void): () => void
     setTitleBarTheme(theme: { dark: boolean }): void
+    /** Número de pestañas con cambios sin guardar; con más de 0, cerrar la ventana pide confirmación. */
+    setUnsavedCount(n: number): void
+    onCloseRequest(cb: () => void): () => void
+    /** Cierra la ventana aunque haya cambios sin guardar (el usuario ya lo confirmó). */
+    forceClose(): void
+    /** Convierte HTML autocontenido en PDF con el motor de la aplicación, sin red ni JavaScript. */
+    printToPdf(html: string, options?: PrintOptions): Promise<Result<Uint8Array>>
+    /** Abre el diálogo de impresión de Windows para un HTML autocontenido. */
+    printHtml(html: string, options?: PrintOptions): Promise<Result<void>>
   }
+  /** Canales propios de cada módulo; solo se admiten los que empiezan por 'mod:'. */
+  invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T>
   files: {
     openDialog(): Promise<Result<string[]>>
     open(path: string): Promise<Result<OpenedFile>>
@@ -30,6 +45,15 @@ export interface AstraApi {
     /** Pide ubicación y crea un documento vacío. `null` si el usuario cancela. */
     create(kind: DocKind): Promise<Result<OpenedFile | null>>
     save(path: string, data: Uint8Array, expected: FileStamp | null): Promise<Result<FileStamp>>
+    /**
+     * Pide destino y escribe un archivo nuevo («Guardar como», «Exportar»). Si el usuario elige un
+     * archivo existente, Windows ya le ha pedido confirmación para reemplazarlo. `null` si cancela.
+     */
+    saveAs(options: { title?: string; defaultName: string; filters: FileFilter[] }, data: Uint8Array): Promise<Result<SavedFile | null>>
+    /** Pide una carpeta y escribe varios archivos con nombres libres (nunca sobrescribe). Devuelve las rutas. */
+    saveMany(options: { title?: string }, files: { name: string; data: Uint8Array }[]): Promise<Result<string[] | null>>
+    /** Pide uno o varios archivos y devuelve su contenido. Lista vacía si cancela. */
+    pick(options: { title?: string; filters: FileFilter[]; multiple?: boolean }): Promise<Result<PickedFile[]>>
     rename(path: string, newName: string): Promise<Result<string>>
     duplicate(path: string): Promise<Result<string>>
     /** Mueve a la papelera de Windows (recuperable). La interfaz pide confirmación antes. */
@@ -50,6 +74,11 @@ export interface AstraApi {
   }
   recovery: {
     list(): Promise<RecoverySnapshot[]>
+    save(
+      snapshot: { id: string; originalPath: string | null; title: string; kind: DocKind; format: string },
+      data: Uint8Array
+    ): Promise<void>
+    read(id: string): Promise<Result<Uint8Array>>
     discard(id: string): Promise<void>
   }
   settings: {
@@ -65,6 +94,16 @@ export const IPC = {
   takePendingOpens: 'app:take-pending-opens',
   openRequest: 'app:open-request',
   titleBarTheme: 'app:title-bar-theme',
+  unsavedCount: 'app:unsaved-count',
+  closeRequest: 'app:close-request',
+  forceClose: 'app:force-close',
+  printToPdf: 'app:print-to-pdf',
+  printHtml: 'app:print-html',
+  filesSaveAs: 'files:save-as',
+  filesSaveMany: 'files:save-many',
+  filesPick: 'files:pick',
+  recoverySave: 'recovery:save',
+  recoveryRead: 'recovery:read',
   filesOpenDialog: 'files:open-dialog',
   filesOpen: 'files:open',
   filesReadBytes: 'files:read-bytes',

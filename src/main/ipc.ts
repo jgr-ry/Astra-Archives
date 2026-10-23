@@ -1,8 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { IPC } from '@shared/api'
-import type { DocKind, FileStamp, LibraryState, Settings } from '@shared/types'
+import type { DocKind, FileFilter, FileStamp, LibraryState, PrintOptions, Settings } from '@shared/types'
 import { AstraError, attempt } from '@core/errors'
 import { atomicWrite } from '@core/files/atomic'
 import { createDocument, duplicateDocument, openDocument, renameDocument } from '@core/files/documents'
@@ -17,11 +17,13 @@ import {
   setFavorite,
   touchRecent
 } from '@core/files/library'
-import { firstFreeName } from '@core/files/names'
-import { discardSnapshot, listSnapshots } from '@core/files/recovery'
+import { firstFreeName, validateFileName } from '@core/files/names'
+import { discardSnapshot, listSnapshots, readSnapshot, saveSnapshot } from '@core/files/recovery'
 import { scanFolder } from '@core/files/scan'
 import { DEFAULT_FORMAT, FORMATS, OPENABLE_EXTENSIONS, formatFromExtension } from '@core/formats/registry'
 import { mergeSettings } from '@core/settings'
+import { registerModules } from './modules'
+import { printHtml, printHtmlToPdf } from './print'
 import type { JsonStore } from './store'
 import type { FileWatcher } from './watcher'
 
@@ -35,6 +37,10 @@ export interface MainContext {
   granted: Set<string>
   pendingOpens: string[]
   mica: boolean
+  /** Pestañas con cambios sin guardar, según la interfaz. */
+  unsaved: number
+  /** El usuario confirmó cerrar sin guardar. */
+  allowClose: boolean
 }
 
 const NEW_NAMES: Record<DocKind, string> = {
@@ -51,6 +57,21 @@ const DIALOG_FILTERS: OpenDialogOptions['filters'] = [
   { name: 'Presentaciones', extensions: ['pptx', 'odp', 'ppt'] },
   { name: 'PDF', extensions: ['pdf'] }
 ]
+
+function sanitizeFilters(raw: unknown): FileFilter[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((f): f is FileFilter => !!f && typeof f.name === 'string' && Array.isArray(f.extensions))
+    .map((f) => ({
+      name: f.name.slice(0, 80),
+      extensions: f.extensions.filter((e) => typeof e === 'string' && /^[a-z0-9*]{1,10}$/i.test(e))
+    }))
+}
+
+function requireBytes(value: unknown): Uint8Array {
+  if (!(value instanceof Uint8Array)) throw new AstraError('unknown', 'Contenido no válido.')
+  return value
+}
 
 function requirePath(value: unknown): string {
   if (typeof value !== 'string' || !path.isAbsolute(value)) {
@@ -88,6 +109,36 @@ export function registerIpc(ctx: MainContext) {
   }))
 
   ipcMain.handle(IPC.takePendingOpens, () => ctx.pendingOpens.splice(0))
+
+  ipcMain.on(IPC.unsavedCount, (_e, n: unknown) => {
+    ctx.unsaved = typeof n === 'number' && n > 0 ? Math.floor(n) : 0
+  })
+  ipcMain.on(IPC.forceClose, () => {
+    ctx.allowClose = true
+    ctx.window()?.close()
+  })
+
+  ipcMain.handle(IPC.printHtml, (_e, html: unknown, options: PrintOptions | undefined) =>
+    attempt(async () => {
+      if (typeof html !== 'string') throw new AstraError('unknown', 'Documento no válido para imprimir.')
+      try {
+        await printHtml(html, options ?? {})
+      } catch (err) {
+        throw new AstraError('unknown', 'No se ha podido imprimir.', String(err))
+      }
+    })
+  )
+
+  ipcMain.handle(IPC.printToPdf, (_e, html: unknown, options: PrintOptions | undefined) =>
+    attempt(async () => {
+      if (typeof html !== 'string') throw new AstraError('unknown', 'Documento no válido para exportar.')
+      try {
+        return await printHtmlToPdf(html, options ?? {})
+      } catch (err) {
+        throw new AstraError('unknown', 'No se ha podido generar el PDF.', String(err))
+      }
+    })
+  )
 
   ipcMain.on(IPC.titleBarTheme, (_e, theme: { dark?: unknown }) => {
     const win = ctx.window()
@@ -162,6 +213,82 @@ export function registerIpc(ctx: MainContext) {
       })
       ctx.watcher.acknowledge(filePath, stamp)
       return stamp
+    })
+  )
+
+  ipcMain.handle(IPC.filesSaveAs, (_e, options: { title?: unknown; defaultName?: unknown; filters?: unknown }, data: unknown) =>
+    attempt(async () => {
+      const bytes = requireBytes(data)
+      const filters = sanitizeFilters(options?.filters)
+      const defaultName = typeof options?.defaultName === 'string' ? options.defaultName : 'Sin título'
+      const base = path.isAbsolute(defaultName) ? defaultName : path.join(app.getPath('documents'), path.basename(defaultName))
+      const win = ctx.window()
+      const dialogOptions: SaveDialogOptions = {
+        title: typeof options?.title === 'string' ? options.title : 'Guardar como',
+        defaultPath: base,
+        filters
+      }
+      const res = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
+      if (res.canceled || !res.filePath) return null
+      let target = path.resolve(res.filePath)
+      const ext = filters[0]?.extensions[0]
+      if (ext && ext !== '*' && path.extname(target).toLowerCase() !== `.${ext.toLowerCase()}`) target += `.${ext}`
+      // El diálogo de Windows ya pidió confirmación si el archivo existía: se guarda versión previa.
+      const stamp = await atomicWrite(target, bytes, {
+        versionsDir: ctx.dirs.versions,
+        versionsToKeep: ctx.settings.get().versionsToKeep
+      })
+      grant(target)
+      ctx.watcher.acknowledge(target, stamp)
+      const format = formatFromExtension(target)
+      if (format && format.support !== 'unsupported') await updateLibrary((l) => touchRecent(l, target, format.kind))
+      return { path: target, name: path.basename(target), stamp }
+    })
+  )
+
+  ipcMain.handle(IPC.filesSaveMany, (_e, options: { title?: unknown }, files: unknown) =>
+    attempt(async () => {
+      if (!Array.isArray(files) || files.length === 0) throw new AstraError('unknown', 'No hay archivos que guardar.')
+      const win = ctx.window()
+      const dialogOptions: OpenDialogOptions = {
+        title: typeof options?.title === 'string' ? options.title : 'Elegir carpeta',
+        properties: ['openDirectory', 'createDirectory'],
+        buttonLabel: 'Guardar aquí'
+      }
+      const res = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions)
+      if (res.canceled || !res.filePaths[0]) return null
+      const folder = path.resolve(res.filePaths[0])
+      const written: string[] = []
+      for (const f of files as { name?: unknown; data?: unknown }[]) {
+        const name = validateFileName(typeof f?.name === 'string' ? f.name : 'archivo')
+        const ext = path.extname(name).replace('.', '')
+        const target = await firstFreeName(folder, path.basename(name, path.extname(name)), ext || 'bin')
+        await atomicWrite(target, requireBytes(f?.data), { overwrite: false })
+        grant(target)
+        written.push(target)
+      }
+      return written
+    })
+  )
+
+  ipcMain.handle(IPC.filesPick, (_e, options: { title?: unknown; filters?: unknown; multiple?: unknown }) =>
+    attempt(async () => {
+      const win = ctx.window()
+      const dialogOptions: OpenDialogOptions = {
+        title: typeof options?.title === 'string' ? options.title : 'Elegir archivo',
+        properties: options?.multiple === true ? ['openFile', 'multiSelections'] : ['openFile'],
+        filters: sanitizeFilters(options?.filters)
+      }
+      const res = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions)
+      if (res.canceled) return []
+      const out = []
+      for (const p of res.filePaths) {
+        const st = await fs.stat(p)
+        if (st.size > 512 * 1024 * 1024) throw new AstraError('too-large', `«${path.basename(p)}» es demasiado grande.`)
+        grant(p)
+        out.push({ path: path.resolve(p), name: path.basename(p), bytes: new Uint8Array(await fs.readFile(p)) })
+      }
+      return out
     })
   )
 
@@ -265,12 +392,41 @@ export function registerIpc(ctx: MainContext) {
 
   // ── Recuperación ──────────────────────────────────────────────────────────
   ipcMain.handle(IPC.recoveryList, () => listSnapshots(ctx.dirs.recovery))
+  ipcMain.handle(
+    IPC.recoverySave,
+    async (_e, snap: { id: string; originalPath: string | null; title: string; kind: DocKind; format: string }, data: unknown) => {
+      if (!snap || typeof snap.id !== 'string' || typeof snap.title !== 'string') return
+      await saveSnapshot(
+        ctx.dirs.recovery,
+        {
+          id: snap.id,
+          originalPath: typeof snap.originalPath === 'string' ? snap.originalPath : null,
+          title: snap.title.slice(0, 200),
+          kind: snap.kind,
+          format: String(snap.format).slice(0, 10)
+        },
+        requireBytes(data)
+      )
+    }
+  )
+  ipcMain.handle(IPC.recoveryRead, (_e, id: unknown) =>
+    attempt(async () => {
+      if (typeof id !== 'string') throw new AstraError('not-found', 'Instantánea no válida.')
+      const list = await listSnapshots(ctx.dirs.recovery)
+      const snap = list.find((s) => s.id === id)
+      if (!snap) throw new AstraError('not-found', 'La copia de recuperación ya no existe.')
+      // El documento original vuelve a ser accesible para poder guardarlo encima.
+      if (snap.originalPath) grant(snap.originalPath)
+      return readSnapshot(ctx.dirs.recovery, id)
+    })
+  )
   ipcMain.handle(IPC.recoveryDiscard, (_e, id: unknown) =>
     typeof id === 'string' ? discardSnapshot(ctx.dirs.recovery, id) : undefined
   )
 
   // ── Ajustes ───────────────────────────────────────────────────────────────
   ipcMain.handle(IPC.settingsGet, () => ctx.settings.get())
+  registerModules(ctx)
   ipcMain.handle(IPC.settingsUpdate, async (_e, patch: Partial<Settings>) => {
     const next = await ctx.settings.update((s) => mergeSettings(s, patch ?? {}))
     send(IPC.settingsChanged, next)

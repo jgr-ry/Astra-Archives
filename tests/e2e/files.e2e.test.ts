@@ -1,0 +1,106 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import type { ElectronApplication, Page } from 'playwright-core'
+import { answerSaveDialog, createSession, hasCount, hasText, openFile, quit, samplePdf } from './helpers'
+
+/**
+ * Infraestructura común de los editores: guardar, conflictos, exportar a PDF,
+ * HTML → PDF, recuperación tras cierre inesperado y aviso de cambios sin guardar.
+ */
+describe('Guardado, exportación y recuperación', () => {
+  let session: Awaited<ReturnType<typeof createSession>>
+  let app: ElectronApplication
+  let page: Page
+  let pdfPath: string
+  let original: Buffer
+
+  beforeAll(async () => {
+    session = await createSession('astra-files-')
+    pdfPath = path.join(session.docs, 'Contrato.pdf')
+    await samplePdf(pdfPath, 2)
+    original = await fs.readFile(pdfPath)
+    ;({ app, page } = await session.launch())
+    await openFile(app, page, pdfPath)
+  })
+
+  afterAll(async () => {
+    await quit(app)
+    await session.cleanup()
+  })
+
+  it('Ctrl S guarda el archivo abierto', async () => {
+    await page.waitForSelector('.pdf-page[data-page="1"] canvas', { timeout: 20000 })
+    await page.keyboard.press('Control+s')
+    await hasText(page.locator('.toast-success'), 'Guardado «Contrato.pdf»')
+  })
+
+  it('si otra aplicación cambió el archivo, pregunta antes de sobrescribir', async () => {
+    await fs.writeFile(pdfPath, Buffer.concat([original, Buffer.from('\n% cambio externo\n')]))
+    await hasText(page.locator('.doc-banner'), 'ha cambiado fuera', 10000)
+    await page.keyboard.press('Control+s')
+    await page.waitForSelector('.dialog:has-text("ha cambiado en el disco")')
+    await page.getByRole('button', { name: 'Reemplazar' }).click()
+    await hasText(page.locator('.toast-success'), 'Guardado')
+    expect(Buffer.compare(await fs.readFile(pdfPath), original)).toBe(0)
+  })
+
+  it('exporta a PDF con el diálogo «Guardar como» sin tocar el original', async () => {
+    const target = path.join(session.docs, 'Copia exportada.pdf')
+    await answerSaveDialog(app, target)
+    await page.getByRole('button', { name: 'Más opciones de archivo' }).click()
+    await page.getByRole('menuitem', { name: 'Exportar a PDF…' }).click()
+    await hasText(page.locator('.toast-success'), 'Copia exportada.pdf')
+    expect((await fs.readFile(target)).subarray(0, 5).toString()).toBe('%PDF-')
+    expect(Buffer.compare(await fs.readFile(pdfPath), original)).toBe(0)
+  })
+
+  it('convierte HTML en PDF con el motor de la aplicación', async () => {
+    const res = (await page.evaluate(() =>
+      (globalThis as any).astra.app.printToPdf(
+        '<!doctype html><style>@page{size:A4;margin:2cm}</style><h1>Hola</h1><p>Prueba de exportación</p>'
+      )
+    )) as { ok: boolean; value: Uint8Array }
+    expect(res.ok).toBe(true)
+    expect(Buffer.from(res.value).subarray(0, 5).toString()).toBe('%PDF-')
+  })
+
+  it('la interfaz solo puede usar canales de módulo con el prefijo mod:', async () => {
+    const err = await page.evaluate(() =>
+      (globalThis as any).astra.invoke('files:read-bytes', '/etc/passwd').then(
+        () => 'permitido',
+        (e: Error) => e.message
+      )
+    )
+    expect(err).toContain('Canal no permitido')
+  })
+
+  it('tras un cierre inesperado ofrece recuperar el documento, que se abre con cambios sin guardar', async () => {
+    await page.evaluate(
+      async ([p, bytes]) => {
+        await (globalThis as any).astra.recovery.save(
+          { id: 'r-prueba-12345', originalPath: p, title: 'Contrato.pdf', kind: 'pdf', format: 'pdf' },
+          new Uint8Array(bytes as number[])
+        )
+      },
+      [pdfPath, Array.from(original)] as const
+    )
+    await quit(app)
+    ;({ app, page } = await session.launch())
+    await page.waitForSelector('.dialog:has-text("se cerró sin guardar")')
+    await page.getByRole('button', { name: 'Recuperar' }).click()
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Contrato.pdf") .tab-dirty')
+    await page.getByRole('button', { name: 'Listo' }).click()
+    await hasText(page.locator('.doc-bar'), 'Cambios sin guardar')
+    await hasCount(page.locator('.tab:not(.tab-home)'), 1)
+  })
+
+  it('cerrar una pestaña con cambios pregunta, y «No guardar» la cierra y borra la copia', async () => {
+    await page.keyboard.press('Control+w')
+    await page.waitForSelector('.dialog:has-text("¿Guardar los cambios")')
+    await page.getByRole('button', { name: 'No guardar' }).click()
+    await hasCount(page.locator('.tab:not(.tab-home)'), 0)
+    const left = await page.evaluate(() => (globalThis as any).astra.recovery.list())
+    expect(left).toEqual([])
+  })
+})

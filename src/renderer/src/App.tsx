@@ -5,6 +5,7 @@ import { TitleBar } from './components/TitleBar'
 import { RenameDialog, Toasts, TrashDialog } from './components/Dialogs'
 import { SearchPalette } from './components/SearchPalette'
 import { SettingsDialog } from './components/SettingsDialog'
+import { ConflictDialog, RecoveryDialog, UnsavedDialog } from './components/FileDialogs'
 import { Home } from './views/Home'
 import { FavoritesView, FolderView, KindView, RecentsView } from './views/Library'
 import { DocumentView } from './views/DocumentView'
@@ -52,6 +53,13 @@ function useShortcuts() {
       } else if (key === ',') {
         e.preventDefault()
         actions.setDialog({ type: 'settings' })
+      } else if (key === 's' && state.view.type === 'tab') {
+        e.preventDefault()
+        if (e.shiftKey) void actions.saveAs(state.view.id)
+        else void actions.save(state.view.id)
+      } else if (key === 'p' && state.view.type === 'tab') {
+        e.preventDefault()
+        void actions.print(state.view.id)
       } else if (key === 'w' && state.view.type === 'tab') {
         e.preventDefault()
         actions.closeTab(state.view.id)
@@ -108,6 +116,9 @@ export function App() {
       {d?.type === 'rename' && <RenameDialog path={d.path} />}
       {d?.type === 'settings' && <SettingsDialog />}
       {d?.type === 'search' && <SearchPalette />}
+      {d?.type === 'unsaved' && <UnsavedDialog tabIds={d.tabIds} closingWindow={d.closingWindow} />}
+      {d?.type === 'conflict' && <ConflictDialog tabId={d.tabId} />}
+      {d?.type === 'recovery' && <RecoveryDialog />}
       <Toasts />
     </div>
   )

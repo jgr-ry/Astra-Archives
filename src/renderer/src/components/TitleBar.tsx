@@ -36,7 +36,8 @@ export function TitleBar() {
           >
             <KindIcon kind={t.file.format.kind} size={15} />
             <span className="tab-name">{t.file.name}</span>
-            {t.external && <span className="tab-dot" title="Cambiado fuera de la aplicación" />}
+            {t.dirty && <span className="tab-dot tab-dirty" title="Cambios sin guardar" />}
+            {t.external && !t.dirty && <span className="tab-dot" title="Cambiado fuera de la aplicación" />}
             <span
               className="tab-close"
               role="button"
