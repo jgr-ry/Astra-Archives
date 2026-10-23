@@ -32,6 +32,7 @@ import {
 import { isLineGeom } from './geometry'
 import { LAYOUT_NAMES, layoutPlaceholders } from './themes'
 import { esc } from './xml'
+import { iconSvg } from './render'
 
 /**
  * Escritor propio de PPTX (OOXML directo con jszip).
@@ -294,7 +295,7 @@ function shapeXml(w: SlideWriter, el: ShapeElement): string {
   const spPr = `<p:spPr>${xfrmXml(el)}<a:prstGeom prst="${esc(el.geom)}"><a:avLst>${adj}</a:avLst></a:prstGeom>${isLine ? '<a:noFill/>' : fillXml(el.fill, w.theme)}${lineXml(el.line, w.theme)}</p:spPr>`
   // Los marcadores no son cuadros de texto para PowerPoint: su comportamiento lo da el diseño.
   const isPh = !!el.placeholder && el.placeholder !== 'other'
-  const label = isPh ? PH_NAMES[el.placeholder!] : el.textBox ? 'CuadroTexto' : 'Forma'
+  const label = isPh ? (PH_NAMES[el.placeholder!] ?? 'Forma') : el.textBox ? 'CuadroTexto' : 'Forma'
   const nv = `<p:nvSpPr>${cNvPr(w, el, label)}<p:cNvSpPr${el.textBox && !isPh ? ' txBox="1"' : ''}>${isPh ? '<a:spLocks noGrp="1"/>' : ''}</p:cNvSpPr>${phXml(w, el)}</p:nvSpPr>`
   const tx = el.text && !isLine ? txBodyXml(el.text, w.theme, w.rels) : ''
   return `<p:sp>${nv}${spPr}${tx}</p:sp>`
@@ -314,22 +315,6 @@ function imageXml(w: SlideWriter, el: ImageElement): string | null {
   const src = c && (c.l || c.t || c.r || c.b) ? `<a:srcRect${attrs({ l: Math.round(c.l * 100000) || undefined, t: Math.round(c.t * 100000) || undefined, r: Math.round(c.r * 100000) || undefined, b: Math.round(c.b * 100000) || undefined })}/>` : ''
   const nv = `<p:nvPicPr>${cNvPr(w, el, 'Imagen', el.alt)}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>${phXml(w, el)}</p:nvPicPr>`
   return `<p:pic>${nv}<p:blipFill>${blip}${src}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrmXml(el)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${lineXml(el.line, w.theme)}</p:spPr></p:pic>`
-}
-
-/** SVG del icono tal como lo vuelve a leer `pptx-read` (atributos en la raíz y nodos hijos). */
-export function iconSvg(el: Pick<IconElement, 'nodes' | 'color' | 'strokeWidth'>, theme: Theme): string {
-  const color = resolveColor(el.color, theme)
-  const kids = el.nodes
-    .map(([tag, a]) => {
-      if (!/^(path|circle|rect|line|polyline|polygon|ellipse)$/.test(tag)) return ''
-      const at = Object.entries(a)
-        .filter(([k]) => /^[a-z][a-zA-Z0-9-]*$/.test(k) && k !== 'key')
-        .map(([k, v]) => ` ${k}="${esc(String(v))}"`)
-        .join('')
-      return `<${tag}${at}/>`
-    })
-    .join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#${color}" stroke-width="${el.strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${kids}</svg>`
 }
 
 function iconXml(w: SlideWriter, el: IconElement): string {

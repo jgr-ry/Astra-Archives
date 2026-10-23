@@ -373,6 +373,22 @@ function iconHtml(el: IconElement, theme: Theme, o: RenderOptions): string {
   return `<div class="se${an.cls}" data-id="${esc(el.id)}" style="${outerStyle(el)}${an.style}"><svg width="${r2(el.w)}" height="${r2(el.h)}" viewBox="0 0 24 24" fill="none" stroke="${cssColor(el.color, theme)}" stroke-width="${el.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" preserveAspectRatio="none"${flip}>${kids}</svg></div>`
 }
 
+/** SVG del icono tal como lo vuelve a leer `pptx-read` (atributos en la raíz y nodos hijos). */
+export function iconSvg(el: Pick<IconElement, 'nodes' | 'color' | 'strokeWidth'>, theme: Theme): string {
+  const color = resolveColor(el.color, theme)
+  const kids = el.nodes
+    .map(([tag, a]) => {
+      if (!/^(path|circle|rect|line|polyline|polygon|ellipse)$/.test(tag)) return ''
+      const at = Object.entries(a)
+        .filter(([k]) => /^[a-z][a-zA-Z0-9-]*$/.test(k) && k !== 'key')
+        .map(([k, v]) => ` ${k}="${esc(String(v))}"`)
+        .join('')
+      return `<${tag}${at}/>`
+    })
+    .join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#${color}" stroke-width="${el.strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${kids}</svg>`
+}
+
 // ── Gráficos ───────────────────────────────────────────────────────────────
 
 const ACCENTS = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'] as const
