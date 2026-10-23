@@ -139,6 +139,8 @@ function rich(): Presentation {
 describe('PPTX: escritura y lectura', () => {
   it('genera un paquete OOXML válido con todas las partes', async () => {
     const bytes = await writePptx(rich())
+    // Para revisarlo a mano (PowerPoint, LibreOffice): ASTRA_DUMP=/ruta/salida.pptx
+    if (process.env['ASTRA_DUMP']) await import('node:fs').then((fs) => fs.promises.writeFile(process.env['ASTRA_DUMP']!, bytes))
     const zip = await JSZip.loadAsync(bytes)
     const names = Object.keys(zip.files)
     for (const p of ['[Content_Types].xml', '_rels/.rels', 'ppt/presentation.xml', 'ppt/slides/slide3.xml', 'ppt/slideMasters/slideMaster1.xml', 'ppt/theme/theme1.xml', 'ppt/notesSlides/notesSlide1.xml', 'ppt/charts/chart1.xml', 'ppt/embeddings/Hoja_de_datos1.xlsx'])

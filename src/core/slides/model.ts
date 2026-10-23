@@ -15,6 +15,10 @@ export const EMU_PER_INCH = 914400
 export const EMU_PER_PT = 12700
 export const PT_PER_INCH = 72
 
+/** Sangría de cada nivel de párrafo y de las viñetas (pt). La usan el escritor y el renderizador. */
+export const LEVEL_INDENT_PT = 36
+export const BULLET_INDENT_PT = 22.5
+
 export const SIZE_16_9 = { cx: 12192000, cy: 6858000 } as const // 13,333 × 7,5 in
 export const SIZE_4_3 = { cx: 9144000, cy: 6858000 } as const // 10 × 7,5 in
 

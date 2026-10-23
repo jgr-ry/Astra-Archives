@@ -25,6 +25,8 @@ import {
   type TextBody,
   type Theme,
   LAYOUT_IDS,
+  BULLET_INDENT_PT,
+  LEVEL_INDENT_PT,
   usedMedia
 } from './model'
 import { isLineGeom } from './geometry'
@@ -161,9 +163,6 @@ function lineXml(l: Line | undefined, theme: Theme, tag = 'a:ln'): string {
 
 // ── Texto ──────────────────────────────────────────────────────────────────
 
-/** Sangría de cada nivel y de las viñetas (la misma que usa el renderizador). */
-export const LEVEL_INDENT_PT = 36
-export const BULLET_INDENT_PT = 22.5
 
 function rPrXml(r: Omit<Run, 'text'>, theme: Theme, rels: Rels | undefined, tag = 'a:rPr'): string {
   const a = attrs({
@@ -287,11 +286,16 @@ function phXml(w: SlideWriter, el: SlideElement): string {
   return `<p:nvPr><p:ph${attrs({ type, idx })}/></p:nvPr>`
 }
 
+const PH_NAMES: Record<string, string> = { title: 'Título', subTitle: 'Subtítulo', body: 'Marcador de contenido', pic: 'Marcador de imagen', other: 'Forma' }
+
 function shapeXml(w: SlideWriter, el: ShapeElement): string {
   const adj = el.adj ? Object.entries(el.adj).map(([k, v]) => `<a:gd name="${esc(k)}" fmla="val ${Math.round(v)}"/>`).join('') : ''
   const isLine = isLineGeom(el.geom)
   const spPr = `<p:spPr>${xfrmXml(el)}<a:prstGeom prst="${esc(el.geom)}"><a:avLst>${adj}</a:avLst></a:prstGeom>${isLine ? '<a:noFill/>' : fillXml(el.fill, w.theme)}${lineXml(el.line, w.theme)}</p:spPr>`
-  const nv = `<p:nvSpPr>${cNvPr(w, el, el.textBox ? 'CuadroTexto' : 'Forma')}<p:cNvSpPr${el.textBox ? ' txBox="1"' : ''}/>${phXml(w, el)}</p:nvSpPr>`
+  // Los marcadores no son cuadros de texto para PowerPoint: su comportamiento lo da el diseño.
+  const isPh = !!el.placeholder && el.placeholder !== 'other'
+  const label = isPh ? PH_NAMES[el.placeholder!] : el.textBox ? 'CuadroTexto' : 'Forma'
+  const nv = `<p:nvSpPr>${cNvPr(w, el, label)}<p:cNvSpPr${el.textBox && !isPh ? ' txBox="1"' : ''}>${isPh ? '<a:spLocks noGrp="1"/>' : ''}</p:cNvSpPr>${phXml(w, el)}</p:nvSpPr>`
   const tx = el.text && !isLine ? txBodyXml(el.text, w.theme, w.rels) : ''
   return `<p:sp>${nv}${spPr}${tx}</p:sp>`
 }
@@ -595,7 +599,7 @@ export function chartXml(el: ChartElement, theme: Theme): string {
   const valPos = el.chartType === 'bar' ? 'b' : 'l'
   const axes = pie
     ? ''
-    : `<c:catAx><c:axId val="111111111"/><c:scaling><c:orientation val="${el.chartType === 'bar' ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${catPos}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="BFBFBF"/></a:solidFill></a:ln></c:spPr>${txPr}<c:crossAx val="222222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx><c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${valPos}"/><c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="E5E5E5"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr}<c:crossAx val="111111111"/><c:crosses val="${el.chartType === 'bar' ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
+    : `<c:catAx><c:axId val="111111111"/><c:scaling><c:orientation val="${el.chartType === 'bar' ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${catPos}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525"><a:solidFill><a:schemeClr val="tx1"><a:alpha val="40000"/></a:schemeClr></a:solidFill></a:ln></c:spPr>${txPr}<c:crossAx val="222222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx><c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${valPos}"/><c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:schemeClr val="tx1"><a:alpha val="18000"/></a:schemeClr></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr}<c:crossAx val="111111111"/><c:crosses val="${el.chartType === 'bar' ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
   const title = el.title
     ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1600" b="1"><a:solidFill>${colorXml('tx1', theme)}</a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="es-ES" sz="1600" b="1"/><a:t>${esc(el.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`
     : '<c:autoTitleDeleted val="1"/>'
