@@ -47,7 +47,8 @@ export function ReviewPanel({
   const [showResolved, setShowResolved] = useState(false)
   const snapshot = useEditorState({
     editor,
-    selector: ({ editor: e }) => ({ doc: e.state.doc, comments: (e.state.doc.attrs['comments'] as DocComment[]) ?? [] })
+    selector: ({ editor: e }) => ({ doc: e.state.doc, comments: (e.state.doc.attrs['comments'] as DocComment[]) ?? [] }),
+    equalityFn: (a, b) => !!b && a.doc === b.doc
   })
   const quotes = useMemo(() => commentQuotes(editor), [snapshot.doc, editor])
   const changes = useMemo(() => listChanges(snapshot.doc), [snapshot.doc])

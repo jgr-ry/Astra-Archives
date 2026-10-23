@@ -173,7 +173,7 @@ function endWidget(e: SectionEnd, g: Geometry, chrome: Chrome) {
 }
 
 function buildDecorations(doc: PMNodeType, result: PaginationResult): DecorationSet {
-  const attrs = docAttrs(doc.toJSON() as PMNode)
+  const attrs = docAttrs({ type: 'doc', attrs: doc.attrs } as PMNode)
   const chrome: Chrome = { header: attrs.header, footer: attrs.footer, total: result.pages }
   const decos: Decoration[] = []
   const chromeKey = JSON.stringify([attrs.header, attrs.footer, result.pages])
@@ -407,23 +407,39 @@ export const Pagination = Extension.create<PaginationOptions>({
     const ext = this
     let frame = 0
     let stable = 0
+    let timer = 0
+    /** Lo que tardó la última medición: en documentos largos se espera a una pausa al escribir. */
+    let cost = 0
+    let pendingSince = 0
     const schedule = (view: EditorView) => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if ((view as unknown as { isDestroyed?: boolean }).isDestroyed) return
-        const result = measure(view)
-        const prev = paginationKey.getState(view.state)?.result ?? EMPTY
-        if (sameResult(result, prev)) {
-          stable = 0
-          return
-        }
-        // Protección contra oscilaciones de medida.
-        if (++stable > 6) {
-          stable = 0
-          return
-        }
-        view.dispatch(view.state.tr.setMeta(paginationKey, result).setMeta('addToHistory', false))
-      })
+      window.clearTimeout(timer)
+      const go = () => {
+        pendingSince = 0
+        frame = requestAnimationFrame(() => {
+          if ((view as unknown as { isDestroyed?: boolean }).isDestroyed) return
+          const t0 = performance.now()
+          const result = measure(view)
+          cost = performance.now() - t0
+          const prev = paginationKey.getState(view.state)?.result ?? EMPTY
+          if (sameResult(result, prev)) {
+            stable = 0
+            return
+          }
+          // Protección contra oscilaciones de medida.
+          if (++stable > 6) {
+            stable = 0
+            return
+          }
+          view.dispatch(view.state.tr.setMeta(paginationKey, result).setMeta('addToHistory', false))
+        })
+      }
+      if (cost < 12) return go()
+      const now = performance.now()
+      if (!pendingSince) pendingSince = now
+      // Como mucho 2 s sin actualizar las páginas aunque no se deje de escribir.
+      if (now - pendingSince > 2000) return go()
+      timer = window.setTimeout(go, Math.min(600, 150 + cost * 2))
     }
     return [
       new Plugin({
@@ -438,7 +454,19 @@ export const Pagination = Extension.create<PaginationOptions>({
               return { result: next, deco: buildDecorations(state.doc, next) }
             }
             if (!tr.docChanged) return value
-            // Mientras se recalcula, las decoraciones se desplazan con el texto.
+            // Mientras se recalcula, las decoraciones se desplazan con el texto (sin rehacerlas,
+            // salvo si cambian el encabezado, el pie o la configuración de páginas).
+            if (tr.before.attrs === state.doc.attrs) {
+              const mapPos = (p: number, assoc: -1 | 1) => tr.mapping.map(p, assoc)
+              return {
+                result: {
+                  ...value.result,
+                  breaks: value.result.breaks.map((b) => ({ ...b, pos: mapPos(b.pos, -1), blockPos: b.blockPos === null ? null : mapPos(b.blockPos, 1) })),
+                  pageStarts: value.result.pageStarts.map((p) => mapPos(p, 1))
+                },
+                deco: value.deco.map(tr.mapping, state.doc)
+              }
+            }
             const mapped = {
               ...value.result,
               breaks: value.result.breaks
@@ -469,6 +497,7 @@ export const Pagination = Extension.create<PaginationOptions>({
             },
             destroy: () => {
               cancelAnimationFrame(frame)
+              window.clearTimeout(timer)
               window.removeEventListener('resize', onResize)
               ro.disconnect()
             }

@@ -271,7 +271,8 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
   }, [editor, register])
 
   const trackOn = useDocValue(editor, (d) => d.attrs['trackChanges'] === true)
-  const styles = useDocValue(editor, (d) => docAttrs(d.toJSON() as PMNode).styles)
+  const rawStyles = useDocValue(editor, (d) => d.attrs['styles'] as unknown)
+  const styles = useMemo(() => docAttrs({ type: 'doc', attrs: { styles: rawStyles } } as PMNode).styles, [rawStyles])
   const css = useMemo(() => documentCss(styles, '.de-doc'), [styles])
 
   /* Insertar imágenes */
@@ -498,7 +499,7 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
     setDialog(d)
   }
 
-  const attrsNow = () => docAttrs(editor.state.doc.toJSON() as PMNode)
+  const attrsNow = () => docAttrs({ type: 'doc', attrs: editor.state.doc.attrs } as PMNode)
 
   return (
     <div className="de-root" onKeyDown={onKeyDown}>
@@ -695,17 +696,28 @@ function StatusBar({
   setZoom: (z: number) => void
   trackOn: boolean
 }) {
-  const cache = useRef<{ doc: PMNodeType; counts: { words: number; chars: number } } | null>(null)
+  // El recuento de palabras de todo el documento se hace tras una pausa (en documentos largos
+  // contar en cada pulsación haría lenta la escritura).
+  const [counts, setCounts] = useState({ words: 0, chars: 0 })
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => {
-      const doc = e.state.doc
-      if (!cache.current || cache.current.doc !== doc) cache.current = { doc, counts: countText(doc.textBetween(0, doc.content.size, '\n', ' ')) }
       const { from, to, empty } = e.state.selection
-      const sel = empty ? null : countText(doc.textBetween(from, to, '\n', ' ')).words
-      return { from, words: cache.current.counts.words, chars: cache.current.counts.chars, sel }
-    }
+      const sel = empty ? null : countText(e.state.doc.textBetween(from, to, '\n', ' ')).words
+      return { from, sel, doc: e.state.doc }
+    },
+    equalityFn: (a, b) => !!b && a.from === b.from && a.sel === b.sel && a.doc === b.doc
   })
+  useEffect(() => {
+    const big = s.doc.content.size > 60000
+    const run = () => setCounts(countText(s.doc.textBetween(0, s.doc.content.size, '\n', ' ')))
+    if (!big) {
+      run()
+      return
+    }
+    const t = window.setTimeout(run, 400)
+    return () => window.clearTimeout(t)
+  }, [s.doc])
   const pages = pagination?.pages ?? 1
   const page = pagination ? pageOf(pagination, s.from) : 1
   const idx = ZOOMS.findIndex((x) => Math.abs(x - zoom) < 0.001)
@@ -716,9 +728,9 @@ function StatusBar({
       </span>
       <span data-testid="doc-words">
         {s.sel !== null ? `${s.sel.toLocaleString('es-ES')} de ` : ''}
-        {s.words.toLocaleString('es-ES')} {s.words === 1 ? 'palabra' : 'palabras'}
+        {counts.words.toLocaleString('es-ES')} {counts.words === 1 ? 'palabra' : 'palabras'}
       </span>
-      <span>{s.chars.toLocaleString('es-ES')} caracteres</span>
+      <span>{counts.chars.toLocaleString('es-ES')} caracteres</span>
       {trackOn && <span className="sb-badge">Control de cambios activado</span>}
       <span className="sb-grow" />
       <button className="tb-btn" aria-label="Alejar" disabled={idx === 0} onClick={() => setZoom(ZOOMS[Math.max(0, idx - 1)]!)}>
