@@ -421,6 +421,17 @@ async function lanzamiento(): Promise<Uint8Array> {
   return writePptx(d.pres)
 }
 
+/**
+ * Presentación nueva en blanco: tema Astra, 16:9 y una diapositiva de título con sus marcadores.
+ * Pensada para sustituir a la presentación en blanco de pptxgenjs (diapositiva vacía con el tema
+ * de Office) en `src/core/formats/blank.ts`.
+ */
+export async function blankPresentation(title: string): Promise<Uint8Array> {
+  const d = makeDeck('astra', title)
+  d.add('title')
+  return writePptx(d.pres)
+}
+
 export const SLIDE_TEMPLATES: SlideTemplate[] = [
   { id: 'corporativa', name: 'Presentación corporativa', description: 'Portada, agenda, resultados con gráfico, objetivos y cierre.', build: corporativa },
   { id: 'proyecto', name: 'Informe de proyecto', description: 'Resumen, cronograma por fases, entregables y riesgos.', build: proyecto },

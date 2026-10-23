@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { SLIDE_TEMPLATES } from '@core/slides/templates'
+import { SLIDE_TEMPLATES, blankPresentation } from '@core/slides/templates'
 import { readPptx } from '@core/slides/pptx-read'
 import { slideTitle } from '@core/slides/model'
 
@@ -28,4 +28,16 @@ describe('Plantillas de presentación', () => {
       expect(pres.theme.name).not.toBe('Tema del archivo')
     })
   }
+})
+
+describe('Presentación en blanco', () => {
+  it('tiene el tema Astra y una diapositiva de título con marcadores vacíos', async () => {
+    const { pres, warnings } = await readPptx(await blankPresentation('Nueva'))
+    expect(warnings).toEqual([])
+    expect(pres.title).toBe('Nueva')
+    expect(pres.theme.name).toBe('Astra')
+    expect(pres.slides).toHaveLength(1)
+    expect(pres.slides[0]!.layout).toBe('title')
+    expect(pres.slides[0]!.elements.map((e) => e.placeholder)).toEqual(['title', 'subTitle'])
+  })
 })

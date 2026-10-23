@@ -37,7 +37,10 @@
 - **Exportar a PDF e imprimir** (una diapositiva por página, tamaño exacto de la diapositiva) y
   **exportar PNG** (una imagen de 1920 px de ancho por diapositiva).
 - **Plantillas** (`src/core/slides/templates.ts`): presentación corporativa, informe de proyecto,
-  sesión de formación, propuesta comercial y lanzamiento de producto.
+  sesión de formación, propuesta comercial y lanzamiento de producto. `blankPresentation(título)`
+  genera la presentación nueva (tema Astra, diapositiva de título); falta conectarla en
+  `src/core/formats/blank.ts`, que todavía crea con pptxgenjs una diapositiva vacía con el tema
+  de Office.
 - **Aviso al abrir** un archivo con contenido que no se puede representar (SmartArt, vídeo,
   audio, ecuaciones, gráficos de tipos no compatibles, formas libres…): dice qué se perderá si se
   guarda encima y recomienda «Guardar como».
