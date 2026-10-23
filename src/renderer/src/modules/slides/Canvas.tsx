@@ -43,6 +43,8 @@ export interface CanvasProps {
   onContextMenu(at: { x: number; y: number }, hitId: string | null): void
   /** Avisa del tamaño disponible para calcular el zoom «ajustar». */
   onStageSize(w: number, h: number): void
+  /** Muestra el número de clic de cada animación (pestaña «Animaciones»). */
+  showAnimations?: boolean
 }
 
 type Drag =
@@ -505,6 +507,17 @@ export function Canvas(p: CanvasProps) {
               <div key={i} className="sx-guide sx-guide-y" style={{ top: g.pos * s }} />
             )
           )}
+          {p.showAnimations &&
+            elements
+              .filter((el) => el.anim)
+              .map((el) => {
+                const cur = current(el.id) ?? el
+                return (
+                  <span key={`a${el.id}`} className="sx-anim-badge" style={{ left: cur.x * s, top: cur.y * s }} title={`Animación: clic ${el.anim!.order}`}>
+                    {el.anim!.order}
+                  </span>
+                )
+              })}
           {marquee && <div className="sx-marquee" style={{ left: marquee.x * s, top: marquee.y * s, width: marquee.w * s, height: marquee.h * s }} />}
         </div>
       </div>

@@ -952,6 +952,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
               onEditChart={(id) => setChartEdit(id)}
               onContextMenu={openCanvasMenu}
               onStageSize={(w, h) => setStage((s) => (s.w === w && s.h === h ? s : { w, h }))}
+              showAnimations={ribbonTab === 'animaciones'}
             />
           ) : (
             <div className="sx-empty">
