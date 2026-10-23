@@ -199,7 +199,15 @@ export function Canvas(p: CanvasProps) {
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag) return
+    if (!drag) {
+      // Cursor de mover sobre los elementos (no sobre los tiradores ni el texto en edición).
+      const stage = stageRef.current
+      if (!stage || (e.target as HTMLElement).closest('[data-handle], .sx-editing')) return
+      const q = toSlide(e.clientX, e.clientY)
+      const cursor = hitAt(q.x, q.y) ? 'move' : ''
+      if (stage.style.cursor !== cursor) stage.style.cursor = cursor
+      return
+    }
     const pt = toSlide(e.clientX, e.clientY)
     if (drag.mode === 'marquee') {
       const box = { x: Math.min(drag.x0, pt.x), y: Math.min(drag.y0, pt.y), w: Math.abs(pt.x - drag.x0), h: Math.abs(pt.y - drag.y0) }

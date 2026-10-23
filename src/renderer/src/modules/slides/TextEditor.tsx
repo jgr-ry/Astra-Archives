@@ -234,13 +234,15 @@ export function TextEditor(p: TextEditorProps) {
   useLayoutEffect(() => {
     const c = cb.current
     const view = editor.view
+    // Foco inmediato (el comando focus de TipTap espera a un fotograma y se perderían las
+    // teclas pulsadas justo después, p. ej. al pasar de celda con Tab).
+    view.focus()
+    const end = Math.max(1, editor.state.doc.content.size - 1)
     if (c.caretAt) {
       const pos = view.posAtCoords({ left: c.caretAt.x, top: c.caretAt.y })
-      editor.chain().focus().setTextSelection(pos ? pos.pos : editor.state.doc.content.size).run()
-    } else if (c.selectAll && editor.state.doc.textContent.length > 0) {
-      editor.commands.focus()
-      selectAllText(editor)
-    } else editor.commands.focus('end')
+      editor.commands.setTextSelection(pos ? pos.pos : end)
+    } else if (c.selectAll && editor.state.doc.textContent.length > 0) selectAllText(editor)
+    else editor.commands.setTextSelection(end)
     if (c.insert) {
       selectAllText(editor)
       editor.chain().insertContent(c.insert).run()

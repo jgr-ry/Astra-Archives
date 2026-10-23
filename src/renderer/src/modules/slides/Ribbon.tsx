@@ -6,7 +6,7 @@ import {
   AlignLeft,
   AlignRight,
   AlignVerticalDistributeCenter,
-  Baseline,
+
   Bold,
   BringToFront,
   ChartColumn,
@@ -318,7 +318,12 @@ export function Ribbon(p: RibbonProps) {
               <ToolButton label="Tachado" active={!!fmt?.strike} disabled={!textSel} onClick={() => ops.toggle('strike')}>
                 <Strikethrough size={16} />
               </ToolButton>
-              <Dropdown label="Color del texto" disabled={!textSel} trigger={<Baseline size={16} style={{ color: fmt?.color ? cssColor(fmt.color, pres.theme) : undefined }} />}>
+              <Dropdown label="Color del texto" disabled={!textSel} trigger={
+                  <span className="sx-color-btn">
+                    <b className="sx-color-a" aria-hidden="true">A</b>
+                    <i style={{ background: fmt?.color ? cssColor(fmt.color, pres.theme) : 'transparent' }} />
+                  </span>
+                }>
                 {(close) => <ThemeColors theme={pres.theme} value={fmt?.color ?? null} onPick={(c) => (close(), ops.run({ color: c ?? undefined }))} noneLabel="Automático" />}
               </Dropdown>
             </Group_>
