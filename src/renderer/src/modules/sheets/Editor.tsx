@@ -165,6 +165,12 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     book.setUiState(() => ({ sid: wb.sheets[wb.active]?.id, sel: selRef.current }))
   }, [book, wb])
 
+  // Al abrir, el foco va a la hoja (se puede escribir o moverse con el teclado enseguida).
+  useEffect(() => {
+    const t = window.setTimeout(() => grid.current?.focus(), 50)
+    return () => window.clearTimeout(t)
+  }, [])
+
   // Guardar y exportar.
   const csvWarned = useRef(false)
   useEffect(() => {
@@ -929,6 +935,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
 
   // Ir a una referencia o nombre desde el cuadro de nombres.
   const navigate = (text: string): boolean => {
+    if (editingRef.current) commit('none', { ctrl: false })
     const t = text.trim()
     const bang = t.lastIndexOf('!')
     const sheetName = bang >= 0 ? t.slice(0, bang).replace(/^'|'$/g, '') : null

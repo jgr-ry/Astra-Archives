@@ -131,7 +131,7 @@ export function setInput(tx: Tx, sid: number, r: number, c: number, raw: string)
   if (raw.startsWith('=') && raw.length > 1 && !isTextFormat(fmt)) {
     let f: string
     try {
-      f = esToEn(raw.slice(1))
+      f = esToEn(closeParens(raw.slice(1)))
     } catch (e) {
       throw new EditError(e instanceof FormulaSyntaxError ? `Hay un error en la fórmula: ${e.message}` : 'Hay un error en la fórmula.')
     }
@@ -146,6 +146,18 @@ export function setInput(tx: Tx, sid: number, r: number, c: number, raw: string)
   const cell: Cell = { ...base, v: parsed.value }
   if (parsed.numFmt && (!fmt || fmt === 'General')) cell.s = patchStyle(base.s, { fmt: parsed.numFmt })
   tx.set(sid, r, c, cell)
+}
+
+/** Como Excel: cierra los paréntesis que el usuario dejó abiertos al final de la fórmula. */
+export function closeParens(src: string): string {
+  let depth = 0
+  let inStr = false
+  for (const ch of src) {
+    if (ch === '"') inStr = !inStr
+    else if (!inStr && ch === '(') depth++
+    else if (!inStr && ch === ')') depth--
+  }
+  return depth > 0 && !inStr ? src + ')'.repeat(depth) : src
 }
 
 /** Mismo contenido en todas las celdas de un área (Ctrl Intro). Las fórmulas se desplazan. */

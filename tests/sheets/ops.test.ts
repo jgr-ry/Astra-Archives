@@ -51,8 +51,12 @@ describe('Edición de hojas: entrada, deshacer y recálculo', () => {
 
   it('rechaza fórmulas mal escritas con un mensaje', () => {
     const t = setup()
-    expect(() => t.put('A1', '=SUMA(1;')).toThrow(/error en la fórmula/)
+    expect(() => t.put('A1', '=1+*2')).toThrow(/error en la fórmula/)
     expect(t.v('A1')).toBe(null)
+    // Como Excel, se cierran los paréntesis que faltan al final.
+    t.put('A2', '=PROMEDIO(1;SUMA(2;3')
+    expect(t.v('A2')).toBe(3)
+    expect(t.f('A2')).toBe('PROMEDIO(1;SUMA(2;3))')
   })
 
   it('recalcula lo dependiente y deshace/rehace', () => {

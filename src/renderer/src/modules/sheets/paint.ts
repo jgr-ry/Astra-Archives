@@ -244,6 +244,8 @@ interface CellLook {
   wrap: boolean
   indent: number
   numeric: boolean
+  /** Sin formato de número (General): se puede compactar si no cabe. */
+  general: boolean
   fillAt?: number
   bar?: CfResult['bar']
 }
@@ -279,6 +281,7 @@ function look(p: PaintInput, cell: Cell | undefined, r: number, c: number, role:
     wrap: !!s?.wrap,
     indent: s?.indent ?? 0,
     numeric: typeof v === 'number',
+    general: !fmtCode || fmtCode === 'General',
     fillAt: f.fillAt,
     bar: cf?.bar
   }
@@ -532,6 +535,27 @@ function paintText(
   }
 
   let tw = ctx.measureText(text).width
+  // Números con formato General que no caben: menos decimales o notación científica (como Excel).
+  if (lk.numeric && tw > avail && lk.general && typeof j.cell?.v === 'number') {
+    const v = j.cell.v
+    const fit = (t: string) => ctx.measureText(t).width <= avail
+    let found: string | null = null
+    if (!Number.isInteger(v)) {
+      for (let d = 9; d >= 0 && !found; d--) {
+        const t = Number(v.toFixed(d)).toString().replace('.', ',')
+        if (fit(t) && Math.abs(v) >= 1) found = t
+      }
+    }
+    for (let d = 5; d >= 0 && !found; d--) {
+      const [m, e] = v.toExponential(d).split('e') as [string, string]
+      const t = `${m.replace('.', ',')}E${Number(e) < 0 ? '-' : '+'}${String(Math.abs(Number(e))).padStart(2, '0')}`
+      if (fit(t)) found = t
+    }
+    if (found) {
+      text = found
+      tw = ctx.measureText(text).width
+    }
+  }
   // Números que no caben: ### (como Excel).
   if (lk.numeric && tw > avail) {
     const hashes = Math.max(1, Math.floor(avail / Math.max(1, ctx.measureText('#').width)))
