@@ -47,7 +47,7 @@ describe('Astra Archives (aplicación completa)', () => {
     await answerSaveDialog(app, target)
     await page.locator('.create-tile', { hasText: 'Documento' }).click()
     await page.waitForSelector('.tab[aria-selected="true"]:has-text("Carta.docx")')
-    await hasText(page.locator('.facts'), 'Párrafos')
+    await hasText(page.locator('.doc-bar'), 'Carta.docx')
     const bytes = await fs.readFile(target)
     expect(bytes.subarray(0, 2).toString()).toBe('PK')
   })
@@ -62,8 +62,8 @@ describe('Astra Archives (aplicación completa)', () => {
       await page.locator('.create-tile', { hasText: label }).click()
       await page.waitForSelector(`.tab[aria-selected="true"]:has-text("${name}")`)
     }
-    await hasCount(page.locator('.data-table'), 0) // ahora está activa la presentación
-    await hasText(page.locator('.facts'), '16:9')
+    await hasText(page.locator('.doc-bar'), 'Propuesta.pptx')
+    await hasCount(page.locator('.tab:not(.tab-home)'), 3)
   })
 
   it('abre un PDF de varias páginas y lo pinta con su capa de texto', async () => {
@@ -98,7 +98,7 @@ describe('Astra Archives (aplicación completa)', () => {
     await page.locator('.tab', { hasText: 'Carta.docx' }).click()
     await new Promise((r) => setTimeout(r, 300))
     await fs.appendFile(path.join(docs, 'Carta.docx'), Buffer.from([0]))
-    await hasText(page.locator('.notice[role="status"]'), 'ha cambiado fuera', 10000)
+    await hasText(page.locator('.doc-banner'), 'ha cambiado fuera', 10000)
   })
 
   it('la búsqueda global encuentra archivos por nombre aproximado', async () => {
