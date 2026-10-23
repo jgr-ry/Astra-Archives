@@ -5,3 +5,5 @@ release/
 *.log
 .DS_Store
 coverage/
+src/renderer/public/pdfjs/
+tests/e2e/capturas/
