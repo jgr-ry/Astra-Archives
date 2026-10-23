@@ -1,0 +1,28 @@
+appId: com.jgrry.astraarchives
+productName: Astra Archives
+copyright: Copyright © 2026 jgr-ry
+directories:
+  buildResources: build
+  output: release/${version}
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+asarUnpack: []
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # Sin firma de código todavía: Windows SmartScreen avisará al instalar.
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Astra Archives
+  artifactName: Astra-Archives-${version}-instalador.${ext}
+  deleteAppDataOnUninstall: false
+# Las asociaciones de archivos (abrir .docx/.pdf con doble clic) NO se registran al instalar:
+# se ofrecerán desde la aplicación y solo con el consentimiento del usuario.
