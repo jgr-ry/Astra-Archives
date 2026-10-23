@@ -172,6 +172,22 @@ describe('Presentaciones', () => {
     expect(w).toBeGreaterThan(100)
   })
 
+  it('pega una imagen del portapapeles', async () => {
+    // El proceso principal de Electron de las pruebas no expone el portapapeles del sistema:
+    // se envía el mismo evento «paste» que produce Ctrl V, con la imagen como archivo.
+    const bytes = [...(await fs.readFile(path.join(session.docs, 'captura.png')))]
+    await canvas().click({ position: { x: 5, y: 5 } })
+    await page.evaluate((data) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([new Uint8Array(data)], 'pegada.png', { type: 'image/png' }))
+      document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    }, bytes)
+    const img = canvas().locator('.si img')
+    await until('imagen pegada', async () => (await img.count()) === 2)
+    await page.keyboard.press('Delete')
+    await until('imagen pegada eliminada', async () => (await img.count()) === 1)
+  })
+
   it('escribe notas del orador', async () => {
     await page.getByRole('textbox', { name: 'Notas del orador' }).fill('Recordar los plazos del proveedor')
     await page.screenshot({ path: path.join(shots, 'presentaciones-imagen.png') })
