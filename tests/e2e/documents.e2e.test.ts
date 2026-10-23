@@ -201,7 +201,7 @@ describe('Documentos', () => {
     await page.getByRole('button', { name: 'Más elementos' }).click()
     await page.locator('.tb-menu button', { hasText: 'Nota al pie' }).click()
     const note = page.getByRole('textbox', { name: 'Nota 1' })
-    await until('nota con foco', async () => await note.evaluate((el) => el === document.activeElement))
+    await until('nota con foco', async () => await note.evaluate((el) => el === el.ownerDocument.activeElement))
     await page.keyboard.type('Fuente: datos internos.')
     expect(await editor().locator('sup.de-fn-live').count()).toBe(1)
   })
