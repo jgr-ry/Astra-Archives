@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC, type AstraApi } from '../shared/api'
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
@@ -41,6 +41,8 @@ const api: AstraApi = {
     saveAs: (options, data) => ipcRenderer.invoke(IPC.filesSaveAs, options, data),
     saveMany: (options, files) => ipcRenderer.invoke(IPC.filesSaveMany, options, files),
     pick: (options) => ipcRenderer.invoke(IPC.filesPick, options),
+    // Las rutas se obtienen aquí (no en la interfaz): solo valen objetos File reales del sistema.
+    openDropped: (files) => ipcRenderer.invoke(IPC.filesGrantDropped, files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
     rename: (path, newName) => ipcRenderer.invoke(IPC.filesRename, path, newName),
     duplicate: (path) => ipcRenderer.invoke(IPC.filesDuplicate, path),
     trash: (path) => ipcRenderer.invoke(IPC.filesTrash, path),

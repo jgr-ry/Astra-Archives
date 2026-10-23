@@ -342,6 +342,21 @@ export function registerIpc(ctx: MainContext) {
     })
   )
 
+  ipcMain.handle(IPC.filesGrantDropped, (_e, paths: unknown) =>
+    attempt(async () => {
+      if (!Array.isArray(paths)) return []
+      const out: string[] = []
+      for (const p of paths.slice(0, 50)) {
+        if (typeof p !== 'string' || !path.isAbsolute(p)) continue
+        const st = await fs.stat(p).catch(() => null)
+        if (!st?.isFile()) continue
+        grant(p)
+        out.push(path.resolve(p))
+      }
+      return out
+    })
+  )
+
   ipcMain.handle(IPC.filesRename, (_e, p: unknown, newName: unknown) =>
     attempt(async () => {
       const from = granted(p)

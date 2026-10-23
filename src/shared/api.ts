@@ -68,6 +68,11 @@ export interface AstraApi {
     saveMany(options: { title?: string }, files: { name: string; data: Uint8Array }[]): Promise<Result<string[] | null>>
     /** Pide uno o varios archivos y devuelve su contenido. Lista vacía si cancela. */
     pick(options: { title?: string; filters: FileFilter[]; multiple?: boolean }): Promise<Result<PickedFile[]>>
+    /**
+     * Archivos soltados sobre la ventana desde el Explorador: se autoriza su acceso (el usuario los
+     * ha elegido al arrastrarlos) y se devuelven sus rutas.
+     */
+    openDropped(files: File[]): Promise<Result<string[]>>
     rename(path: string, newName: string): Promise<Result<string>>
     duplicate(path: string): Promise<Result<string>>
     /** Mueve a la papelera de Windows (recuperable). La interfaz pide confirmación antes. */
@@ -123,6 +128,7 @@ export const IPC = {
   filesSaveAs: 'files:save-as',
   filesSaveMany: 'files:save-many',
   filesPick: 'files:pick',
+  filesGrantDropped: 'files:grant-dropped',
   recoverySave: 'recovery:save',
   recoveryRead: 'recovery:read',
   filesOpenDialog: 'files:open-dialog',

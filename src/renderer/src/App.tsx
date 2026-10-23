@@ -38,6 +38,32 @@ function useAppearance() {
   }, [state.info])
 }
 
+/** Abrir archivos arrastrándolos desde el Explorador a la ventana. */
+function useFileDrop() {
+  const { actions } = useStore()
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files')
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+    }
+    const drop = (e: DragEvent) => {
+      // Si un editor ya lo ha atendido (p. ej. una imagen en un documento), no se abre.
+      if (!hasFiles(e) || e.defaultPrevented) return
+      e.preventDefault()
+      const files = [...(e.dataTransfer?.files ?? [])]
+      if (files.length) void actions.openDropped(files)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [actions])
+}
+
 function useShortcuts() {
   const { state, actions } = useStore()
   useEffect(() => {
@@ -107,6 +133,7 @@ export function App() {
   const { state } = useStore()
   useAppearance()
   useShortcuts()
+  useFileDrop()
   if (!state.ready) return null
   const d = state.dialog
   return (

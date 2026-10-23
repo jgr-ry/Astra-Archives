@@ -478,6 +478,14 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         toast('success', `Creado «${res.value.name}»`)
       },
 
+      /** Abre los archivos soltados sobre la ventana. */
+      async openDropped(files: File[]) {
+        const res = await api.files.openDropped(files)
+        if (!res.ok) return fail('No se han podido abrir los archivos', res.error)
+        if (!res.value.length) return toast('info', 'Solo se pueden abrir archivos', 'Arrastra documentos, hojas de cálculo, presentaciones o PDF.')
+        await openPaths(res.value)
+      },
+
       /** Crea un archivo nuevo a partir de una plantilla (pide dónde guardarlo). */
       async createFromTemplate(kind: DocKind, name: string, build: () => Promise<Uint8Array>) {
         let bytes: Uint8Array

@@ -103,4 +103,16 @@ describe('Guardado, exportación y recuperación', () => {
     const left = await page.evaluate(() => (globalThis as any).astra.recovery.list())
     expect(left).toEqual([])
   })
+
+  it('soltar archivos sobre la ventana solo abre archivos reales del disco', async () => {
+    // Un archivo creado en la página (sin ruta en el disco) no concede acceso a nada.
+    await page.evaluate(() => {
+      const g = globalThis as any
+      const dt = new g.DataTransfer()
+      dt.items.add(new g.File(['hola'], 'C:\\Windows\\win.ini'))
+      g.window.dispatchEvent(new g.DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    })
+    await hasText(page.locator('.toast'), 'Solo se pueden abrir archivos')
+    await hasCount(page.locator('.tab:not(.tab-home)'), 0)
+  })
 })
