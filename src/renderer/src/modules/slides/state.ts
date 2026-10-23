@@ -12,6 +12,7 @@ import type { Presentation, Slide, SlideElement } from '@core/slides/model'
 interface Snapshot {
   pres: Presentation
   slideId: string | null
+  sel: string[]
 }
 
 export interface DeckState {
@@ -55,7 +56,7 @@ function reducer(st: DeckState, a: Action): DeckState {
       const index = st.pres.slides.findIndex((s) => s.id === st.slideId)
       const slideId = fixSlide(next, a.slideId ?? st.slideId, index)
       const coalesce = !!a.key && a.key === st.lastKey
-      const past = next === st.pres || coalesce ? st.past : [...st.past, { pres: st.pres, slideId: st.slideId }].slice(-LIMIT)
+      const past = next === st.pres || coalesce ? st.past : [...st.past, { pres: st.pres, slideId: st.slideId, sel: st.sel }].slice(-LIMIT)
       return {
         pres: next,
         past,
@@ -73,9 +74,9 @@ function reducer(st: DeckState, a: Action): DeckState {
       return {
         pres: prev.pres,
         past: st.past.slice(0, -1),
-        future: [{ pres: st.pres, slideId: st.slideId }, ...st.future],
+        future: [{ pres: st.pres, slideId: st.slideId, sel: st.sel }, ...st.future],
         slideId,
-        sel: fixSel(prev.pres, slideId, st.sel),
+        sel: fixSel(prev.pres, slideId, prev.sel),
         lastKey: null,
         version: st.version + 1
       }
@@ -86,10 +87,10 @@ function reducer(st: DeckState, a: Action): DeckState {
       const slideId = fixSlide(next.pres, next.slideId)
       return {
         pres: next.pres,
-        past: [...st.past, { pres: st.pres, slideId: st.slideId }],
+        past: [...st.past, { pres: st.pres, slideId: st.slideId, sel: st.sel }],
         future: st.future.slice(1),
         slideId,
-        sel: fixSel(next.pres, slideId, st.sel),
+        sel: fixSel(next.pres, slideId, next.sel),
         lastKey: null,
         version: st.version + 1
       }

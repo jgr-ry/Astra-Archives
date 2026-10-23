@@ -390,7 +390,9 @@ export function Canvas(p: CanvasProps) {
   let textOverlay = null
   if (editing && editEl) {
     if (editEl.kind === 'shape' && editEl.text) {
-      const { cls, style } = textContainer(editEl, p.pres.theme)
+      // Negrita, cursiva… van como marcas en el editor (no en el estilo del contenedor).
+      const { bold: _b, italic: _i, underline: _u, strike: _s, ...plain } = editEl.text.defaults ?? {}
+      const { cls, style } = textContainer({ ...editEl, text: { ...editEl.text, defaults: plain } }, p.pres.theme)
       textOverlay = (
         <TextEditor
           key={`${editing.id}`}

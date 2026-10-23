@@ -1,0 +1,372 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import type { ElectronApplication, Page } from 'playwright-core'
+import { PDFDocument } from '@cantoo/pdf-lib'
+import { SLIDE_TEMPLATES } from '@core/slides/templates'
+import { readPptx } from '@core/slides/pptx-read'
+import { bodyText, type ChartElement, type Presentation, type ShapeElement, type TableElement } from '@core/slides/model'
+import PptxGenJS from 'pptxgenjs'
+import { answerOpenDialog, answerSaveDialog, createSession, hasText, openFile, quit, shots, until } from './helpers'
+
+/**
+ * Editor de presentaciones de principio a fin: abrir un PPTX real, editar texto, añadir
+ * diapositivas, formas e imágenes, guardar (y leer lo guardado), exportar a PDF (una página por
+ * diapositiva) y a PNG, y el modo presentación.
+ */
+describe('Presentaciones', () => {
+  let session: Awaited<ReturnType<typeof createSession>>
+  let app: ElectronApplication
+  let page: Page
+  let deckPath: string
+
+  const canvas = () => page.locator('[data-testid="slide-canvas"]')
+  const thumbs = () => page.locator('.sx-thumb')
+  const countLabel = async () => (await page.locator('[data-testid="slide-count"]').textContent()) ?? ''
+  const saved = async (): Promise<Presentation> => (await readPptx(new Uint8Array(await fs.readFile(deckPath)))).pres
+
+  /** Centro (en pantalla) de un elemento del lienzo. */
+  async function centerOf(selector: string) {
+    const box = await canvas().locator(selector).first().boundingBox()
+    if (!box) throw new Error(`Sin caja: ${selector}`)
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+
+  beforeAll(async () => {
+    session = await createSession('astra-slides-')
+    deckPath = path.join(session.docs, 'Proyecto.pptx')
+    const tpl = SLIDE_TEMPLATES.find((t) => t.id === 'proyecto')!
+    await fs.writeFile(deckPath, await tpl.build())
+    ;({ app, page } = await session.launch())
+    await openFile(app, page, deckPath)
+    await page.waitForSelector('[data-testid="slide-canvas"] .sl', { timeout: 20000 })
+  })
+
+  afterAll(async () => {
+    await quit(app)
+    await session.cleanup()
+  })
+
+  it('abre un PPTX con sus diapositivas, miniaturas y tema', async () => {
+    const n = (await saved()).slides.length
+    await until('miniaturas', async () => (await thumbs().count()) === n)
+    expect(await countLabel()).toBe(`Diapositiva 1 de ${n}`)
+    await hasText(canvas(), 'Nombre del proyecto')
+    // Las plantillas propias no deben avisar de pérdidas.
+    expect(await page.locator('.sx-notice').count()).toBe(0)
+    await page.screenshot({ path: path.join(shots, 'presentaciones-abierto.png') })
+  })
+
+  it('edita el texto del título en el lienzo y la miniatura lo refleja', async () => {
+    const title = canvas().locator('.se', { hasText: 'Nombre del proyecto' })
+    await title.dblclick()
+    const editor = canvas().locator('.sx-editing .ProseMirror')
+    await until('editor de texto', async () => (await editor.count()) === 1)
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type('Proyecto Atlas')
+    await page.keyboard.press('Escape')
+    await until('editor cerrado', async () => (await editor.count()) === 0)
+    await hasText(canvas(), 'Proyecto Atlas')
+    await hasText(thumbs().first(), 'Proyecto Atlas')
+    await until('pestaña modificada', async () => (await page.locator('.tab[aria-selected="true"] .tab-dirty').count()) === 1)
+  })
+
+  it('añade una diapositiva con un cuadro de texto con formato', async () => {
+    const before = await thumbs().count()
+    await page.getByRole('tab', { name: 'Insertar' }).click()
+    await page.getByRole('button', { name: 'Nueva diapositiva' }).first().click()
+    await page.getByRole('menuitem', { name: 'En blanco' }).click()
+    await until('diapositiva nueva', async () => (await thumbs().count()) === before + 1)
+    expect(await countLabel()).toBe(`Diapositiva 2 de ${before + 1}`)
+    await page.getByRole('button', { name: 'Cuadro de texto' }).click()
+    const editor = canvas().locator('.sx-editing .ProseMirror')
+    await until('editor de texto', async () => (await editor.count()) === 1)
+    await page.keyboard.press('Control+b')
+    await page.keyboard.type('Texto en negrita')
+    await page.keyboard.press('Control+b')
+    await page.keyboard.type(' y normal')
+    await page.keyboard.press('Control+a')
+    await page.getByRole('tab', { name: 'Inicio' }).click()
+    await page.getByRole('combobox', { name: 'Tamaño de fuente' }).selectOption('32')
+    await page.getByRole('button', { name: 'Centrar' }).click()
+    await page.keyboard.press('Escape')
+    await until('editor cerrado', async () => (await editor.count()) === 0)
+    const box = canvas().locator('.se', { hasText: 'Texto en negrita y normal' })
+    await hasText(box, 'Texto en negrita y normal')
+    expect(await box.locator('span[style*="font-weight:700"]', { hasText: 'Texto en negrita' }).count()).toBe(1)
+    await page.screenshot({ path: path.join(shots, 'presentaciones-texto.png') })
+  })
+
+  it('inserta una forma y la mueve, la redimensiona y la gira', async () => {
+    await page.getByRole('tab', { name: 'Insertar' }).click()
+    await page.getByRole('button', { name: 'Formas' }).click()
+    await page.getByRole('menuitem', { name: 'Elipse' }).click()
+    const handles = page.locator('.sx-handles')
+    await until('forma elegida', async () => (await handles.count()) === 1)
+    const b0 = (await handles.boundingBox())!
+    // Mover arrastrando.
+    await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b0.x + b0.width / 2 + 60, b0.y + b0.height / 2 + 40, { steps: 6 })
+    await page.mouse.up()
+    const b1 = (await handles.boundingBox())!
+    expect(b1.x - b0.x).toBeGreaterThan(40)
+    // Redimensionar con el tirador inferior derecho.
+    const se = (await page.locator('.sx-h-se').boundingBox())!
+    await page.mouse.move(se.x + se.width / 2, se.y + se.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(se.x + 50, se.y + 30, { steps: 5 })
+    await page.mouse.up()
+    const b2 = (await handles.boundingBox())!
+    expect(b2.width).toBeGreaterThan(b1.width + 30)
+    // Girar con el tirador de giro.
+    const rot = (await page.locator('.sx-rot').boundingBox())!
+    await page.mouse.move(rot.x + rot.width / 2, rot.y + rot.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b2.x + b2.width + 80, b2.y + b2.height / 2, { steps: 6 })
+    await page.mouse.up()
+    const transform = await handles.evaluate((el) => (el as HTMLElement).style.transform)
+    expect(transform).toMatch(/rotate\((\d+)deg\)/)
+    // Flechas: mover 10 pt con Mayús.
+    const before = await handles.evaluate((el) => (el as HTMLElement).style.left)
+    await page.keyboard.press('Shift+ArrowRight')
+    await until('desplazada', async () => (await handles.evaluate((el) => (el as HTMLElement).style.left)) !== before)
+    await page.screenshot({ path: path.join(shots, 'presentaciones-forma.png') })
+  })
+
+  it('deshace y rehace con Ctrl Z y Ctrl Y', async () => {
+    const shapes = () => canvas().locator('.se path')
+    const n = await shapes().count()
+    await page.keyboard.press('Delete')
+    await until('forma eliminada', async () => (await shapes().count()) === n - 1)
+    await page.keyboard.press('Control+z')
+    await until('forma recuperada', async () => (await shapes().count()) === n)
+    await page.keyboard.press('Control+y')
+    await until('forma eliminada otra vez', async () => (await shapes().count()) === n - 1)
+    await page.keyboard.press('Control+z')
+    await until('forma recuperada otra vez', async () => (await shapes().count()) === n)
+  })
+
+  it('copia, pega y duplica elementos', async () => {
+    const shapes = () => canvas().locator('.se path')
+    const n = await shapes().count()
+    const handles = page.locator('.sx-handles')
+    await until('sigue elegida', async () => (await handles.count()) === 1)
+    await page.keyboard.press('Control+c')
+    await page.keyboard.press('Control+v')
+    await until('pegada', async () => (await shapes().count()) === n + 1)
+    await page.keyboard.press('Control+d')
+    await until('duplicada', async () => (await shapes().count()) === n + 2)
+  })
+
+  it('inserta una imagen desde un archivo', async () => {
+    const png = path.join(session.docs, 'captura.png')
+    await fs.copyFile(path.join(shots, 'presentaciones-abierto.png'), png)
+    await answerOpenDialog(app, [png])
+    await page.getByRole('tab', { name: 'Insertar' }).click()
+    await page.getByRole('button', { name: 'Insertar imagen' }).click()
+    const img = canvas().locator('.si img')
+    await until('imagen', async () => (await img.count()) === 1)
+    expect((await img.getAttribute('src'))?.startsWith('blob:')).toBe(true)
+    const w = await img.evaluate((el) => el.getBoundingClientRect().width)
+    expect(w).toBeGreaterThan(100)
+  })
+
+  it('escribe notas del orador', async () => {
+    await page.getByRole('textbox', { name: 'Notas del orador' }).fill('Recordar los plazos del proveedor')
+    await page.screenshot({ path: path.join(shots, 'presentaciones-imagen.png') })
+  })
+
+  it('reordena las diapositivas arrastrando la miniatura', async () => {
+    // La diapositiva 2 (en blanco) pasa al final.
+    const n = await thumbs().count()
+    const second = thumbs().nth(1)
+    const last = thumbs().nth(n - 1)
+    await last.scrollIntoViewIfNeeded()
+    await second.scrollIntoViewIfNeeded()
+    const sb = (await second.boundingBox())!
+    await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2)
+    await page.mouse.down()
+    await last.scrollIntoViewIfNeeded()
+    const lb = (await last.boundingBox())!
+    await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height - 3, { steps: 10 })
+    await page.mouse.up()
+    await until('movida al final', async () => (await countLabel()) === `Diapositiva ${n} de ${n}`)
+    await hasText(thumbs().nth(n - 1), 'Texto en negrita')
+  })
+
+  it('Ctrl M añade una diapositiva con marcadores de título y contenido', async () => {
+    const n = await thumbs().count()
+    await page.keyboard.press('Control+m')
+    await until('diapositiva nueva', async () => (await thumbs().count()) === n + 1)
+    await hasText(canvas(), 'Haz clic para añadir un título')
+    await hasText(canvas(), 'Haz clic para añadir texto')
+    await canvas().locator('.se', { hasText: 'Haz clic para añadir un título' }).dblclick()
+    await until('editor de texto', async () => (await canvas().locator('.sx-editing .ProseMirror').count()) === 1)
+    await page.keyboard.type('Tabla y gráfico')
+    await page.keyboard.press('Escape')
+    await hasText(thumbs().nth(n), 'Tabla y gráfico')
+    // Cambiar a «Dos columnas» conserva el título.
+    await page.getByRole('tab', { name: 'Inicio' }).click()
+    await page.getByRole('button', { name: 'Diseño de la diapositiva' }).click()
+    await page.getByRole('menuitem', { name: 'Dos columnas' }).click()
+    await until('dos marcadores de contenido', async () => (await canvas().locator('.se', { hasText: 'Haz clic para añadir texto' }).count()) === 2)
+    await hasText(canvas(), 'Tabla y gráfico')
+  })
+
+  it('inserta una tabla y escribe en sus celdas con Tab', async () => {
+    await page.getByRole('tab', { name: 'Insertar' }).click()
+    await page.getByRole('button', { name: 'Insertar tabla' }).click()
+    await page.getByRole('button', { name: '2 × 3' }).click()
+    const table = canvas().locator('table.stb')
+    await until('tabla', async () => (await table.locator('td').count()) === 6)
+    // Ocupa el marcador de contenido vacío de la izquierda.
+    await until('un marcador libre', async () => (await canvas().locator('.se', { hasText: 'Haz clic para añadir texto' }).count()) === 1)
+    await table.locator('td[data-cell="0:0"]').dblclick()
+    await until('editor de celda', async () => (await canvas().locator('.sx-editing .ProseMirror').count()) === 1)
+    for (const t of ['Fase', 'Estado', 'Fecha', 'Diseño']) {
+      await page.keyboard.type(t)
+      await page.keyboard.press('Tab')
+    }
+    await page.keyboard.press('Escape')
+    await hasText(table.locator('td[data-cell="1:0"]'), 'Diseño')
+    await hasText(table.locator('td[data-cell="0:2"]'), 'Fecha')
+    // Fila nueva desde la pestaña contextual «Tabla».
+    await table.locator('td[data-cell="1:0"]').dblclick()
+    await page.getByRole('tab', { name: 'Tabla' }).click()
+    await page.getByRole('button', { name: 'Insertar fila debajo' }).click()
+    await until('tres filas', async () => (await table.locator('tr').count()) === 3)
+  })
+
+  it('inserta un gráfico y edita sus datos', async () => {
+    await page.getByRole('tab', { name: 'Insertar' }).click()
+    await page.getByRole('button', { name: 'Insertar gráfico' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Datos del gráfico' })
+    await until('diálogo del gráfico', async () => (await dialog.count()) === 1)
+    await dialog.getByRole('combobox').first().selectOption('line')
+    await dialog.getByRole('textbox', { name: 'Título' }).fill('Ventas')
+    await dialog.getByRole('textbox', { name: 'Valor de Serie 1 en Categoría 1' }).fill('9,5')
+    await dialog.getByRole('button', { name: 'Aplicar' }).click()
+    await until('diálogo cerrado', async () => (await dialog.count()) === 0)
+    await until('gráfico de líneas', async () => (await canvas().locator('svg polyline').count()) === 2)
+    // Y el gráfico, el de la derecha.
+    await until('sin marcadores libres', async () => (await canvas().locator('.se', { hasText: 'Haz clic para añadir texto' }).count()) === 0)
+    await hasText(canvas(), 'Ventas')
+  })
+
+  it('cambia el tema y la transición de la diapositiva', async () => {
+    await page.getByRole('tab', { name: 'Diseño' }).click()
+    await page.getByRole('radio', { name: 'Tema Medianoche' }).click()
+    await hasText(page.locator('.sb'), 'Tema: Medianoche')
+    await page.getByRole('tab', { name: 'Transiciones' }).click()
+    await page.getByRole('radio', { name: 'Desvanecer' }).click()
+    await until('transición marcada', async () => (await page.getByRole('radio', { name: 'Desvanecer' }).getAttribute('aria-checked')) === 'true')
+    await page.screenshot({ path: path.join(shots, 'presentaciones-tabla-grafico.png') })
+  })
+
+  it('Ctrl S guarda un PPTX que conserva texto, formato, forma, imagen y notas', async () => {
+    await page.keyboard.press('Control+s')
+    await hasText(page.locator('.toast-success'), 'Guardado «Proyecto.pptx»', 20000)
+    const pres = await saved()
+    const first = pres.slides[0]!
+    const title = first.elements.find((e) => e.kind === 'shape' && e.placeholder === 'title') as ShapeElement
+    expect(bodyText(title.text)).toBe('Proyecto Atlas')
+    // Escribir encima del título conserva su alineación.
+    expect(title.text!.paragraphs[0]!.align).toBe('center')
+    expect(pres.theme.name).toBe('Medianoche')
+    const extra = pres.slides[pres.slides.length - 1]!
+    expect(extra.transition?.type).toBe('fade')
+    const table = extra.elements.find((e) => e.kind === 'table') as TableElement
+    expect(table.rows).toHaveLength(3)
+    expect(table.rows.map((r) => r.cells.map((c) => bodyText(c)).join('|'))).toEqual(['Fase|Estado|Fecha', 'Diseño||', '||'])
+    const chart = extra.elements.find((e) => e.kind === 'chart') as ChartElement
+    expect(chart).toMatchObject({ chartType: 'line', title: 'Ventas' })
+    expect(chart.series[0]!.values[0]).toBe(9.5)
+    const last = pres.slides[pres.slides.length - 2]!
+    const tb = last.elements.find((e) => e.kind === 'shape' && bodyText(e.text).startsWith('Texto en negrita')) as ShapeElement
+    expect(tb).toBeTruthy()
+    const p = tb.text!.paragraphs[0]!
+    expect(p.align).toBe('center')
+    expect(p.runs[0]).toMatchObject({ text: 'Texto en negrita', bold: true, size: 32 })
+    expect(last.elements.filter((e) => e.kind === 'shape' && e.geom === 'ellipse').length).toBe(3)
+    expect(last.elements.some((e) => e.kind === 'image')).toBe(true)
+    expect(last.notes).toBe('Recordar los plazos del proveedor')
+  })
+
+  it('exporta a PDF con una página por diapositiva y la proporción exacta', async () => {
+    const n = await thumbs().count()
+    const target = path.join(session.docs, 'Proyecto.pdf')
+    await answerSaveDialog(app, target)
+    await page.getByRole('button', { name: 'Más opciones de archivo' }).click()
+    await page.getByRole('menuitem', { name: 'Exportar a PDF…' }).click()
+    await hasText(page.locator('.toast-success'), 'Proyecto.pdf', 30000)
+    const pdf = await PDFDocument.load(await fs.readFile(target))
+    expect(pdf.getPageCount()).toBe(n)
+    const { width, height } = pdf.getPage(0).getSize()
+    expect(width / height).toBeCloseTo(16 / 9, 2)
+    await fs.copyFile(target, path.join(shots, 'presentaciones-exportado.pdf'))
+  })
+
+  it('exporta cada diapositiva como imagen PNG', async () => {
+    const n = await thumbs().count()
+    const folder = path.join(session.docs, 'imagenes')
+    await fs.mkdir(folder)
+    await answerOpenDialog(app, [folder])
+    await page.getByRole('tab', { name: 'Presentación' }).click()
+    await page.getByRole('button', { name: 'Exportar las diapositivas como imágenes PNG' }).click()
+    await hasText(page.locator('.toast-success'), `${n} archivos guardados`, 30000)
+    const files = (await fs.readdir(folder)).filter((f) => f.endsWith('.png')).sort()
+    expect(files).toHaveLength(n)
+    const first = await fs.readFile(path.join(folder, files[0]!))
+    // PNG real de 1920 px de ancho.
+    expect(first.subarray(1, 4).toString()).toBe('PNG')
+    expect(first.readUInt32BE(16)).toBe(1920)
+    expect(first.length).toBeGreaterThan(10000)
+    await fs.copyFile(path.join(folder, files[0]!), path.join(shots, 'presentaciones-png-1.png'))
+  })
+
+  it('el modo presentación se abre con F5, avanza y se cierra con Esc', async () => {
+    await thumbs().first().click()
+    await page.keyboard.press('F5')
+    const show = page.locator('[data-testid="slideshow"]')
+    await until('presentación', async () => (await show.count()) === 1)
+    await hasText(show, 'Proyecto Atlas')
+    await page.screenshot({ path: path.join(shots, 'presentaciones-modo-presentacion.png') })
+    await page.keyboard.press('ArrowRight')
+    await until('segunda diapositiva', async () => (await show.locator('[data-testid="show-slide"]').getAttribute('data-index')) === '1')
+    await hasText(show, 'Resumen')
+    await page.mouse.click(400, 400)
+    await until('tercera diapositiva', async () => (await show.locator('[data-testid="show-slide"]').getAttribute('data-index')) === '2')
+    await page.keyboard.press('ArrowLeft')
+    await until('vuelve a la segunda', async () => (await show.locator('[data-testid="show-slide"]').getAttribute('data-index')) === '1')
+    await page.keyboard.press('Escape')
+    await until('presentación cerrada', async () => (await show.count()) === 0)
+    expect(await countLabel()).toMatch(/^Diapositiva 2 de/)
+  })
+
+  it('la vista del moderador muestra las notas, la siguiente diapositiva y el cronómetro', async () => {
+    await page.keyboard.press('Alt+F5')
+    const show = page.locator('[data-testid="slideshow"]')
+    await until('vista del moderador', async () => (await show.count()) === 1)
+    await hasText(page.locator('[data-testid="presenter-notes"]'), 'Empieza por la conclusión')
+    expect(await page.getByLabel('Tiempo transcurrido').textContent()).toMatch(/^\d\d:\d\d$/)
+    await page.screenshot({ path: path.join(shots, 'presentaciones-moderador.png') })
+    await page.keyboard.press('Escape')
+    await until('cerrada', async () => (await show.count()) === 0)
+  })
+
+  it('al abrir un archivo con contenido no compatible avisa de lo que se perderá', async () => {
+    const g = new PptxGenJS()
+    const sl = g.addSlide()
+    sl.addText('Con forma libre', { x: 1, y: 1, w: 5, h: 1 })
+    sl.addShape(g.ShapeType.custGeom, { x: 1, y: 2, w: 3, h: 2, fill: { color: 'FF0000' }, points: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 1.5, y: 2 }, { close: true }] })
+    const file = path.join(session.docs, 'Forma libre.pptx')
+    await fs.writeFile(file, (await g.write({ outputType: 'uint8array' })) as Uint8Array)
+    await openFile(app, page, file)
+    const notice = page.locator('.sx-notice')
+    await until('aviso', async () => (await notice.count()) === 1, 20000)
+    await hasText(notice, 'formas libres')
+    await hasText(notice, 'se perderán si lo guardas')
+    await page.screenshot({ path: path.join(shots, 'presentaciones-aviso.png') })
+  })
+})

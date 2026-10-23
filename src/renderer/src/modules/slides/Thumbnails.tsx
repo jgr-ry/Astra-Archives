@@ -6,7 +6,7 @@ import { SlideView } from './SlideView'
 
 /**
  * Panel de miniaturas: elegir, reordenar arrastrando, menú contextual y teclado
- * (flechas para moverse, Supr para eliminar, Ctrl D para duplicar).
+ * (flechas para moverse, Ctrl + flechas para mover la diapositiva, Supr para eliminar, Ctrl D para duplicar).
  */
 
 const THUMB_W = 168
@@ -37,7 +37,8 @@ export interface ThumbnailsProps {
 
 export function Thumbnails(p: ThumbnailsProps) {
   const [drop, setDrop] = useState<number | null>(null)
-  const dragId = useRef<string | null>(null)
+  // Arrastre con el puntero (más fiable que el arrastrar y soltar nativo dentro de la ventana).
+  const drag = useRef<{ id: string; y0: number; active: boolean } | null>(null)
   const itemRefs = useRef(new Map<string, HTMLDivElement>())
 
   // La diapositiva actual siempre visible en el panel.
@@ -50,9 +51,27 @@ export function Thumbnails(p: ThumbnailsProps) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       e.stopPropagation()
-      const n = p.pres.slides[Math.max(0, Math.min(p.pres.slides.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]
+      const down = e.key === 'ArrowDown'
+      // Ctrl + flecha mueve la diapositiva.
+      if ((e.ctrlKey || e.metaKey) && p.currentId) {
+        if (down ? i < p.pres.slides.length - 1 : i > 0) p.onMove(p.currentId, down ? i + 2 : i - 1)
+        return
+      }
+      const n = p.pres.slides[Math.max(0, Math.min(p.pres.slides.length - 1, i + (down ? 1 : -1)))]
       if (n) p.onSelect(n.id)
     }
+  }
+
+  const dropIndexAt = (y: number) => {
+    let i = 0
+    for (const s of p.pres.slides) {
+      const el = itemRefs.current.get(s.id)
+      if (!el) continue
+      const r = el.getBoundingClientRect()
+      if (y < r.top + r.height / 2) return i
+      i++
+    }
+    return p.pres.slides.length
   }
 
   return (
@@ -69,15 +88,32 @@ export function Thumbnails(p: ThumbnailsProps) {
           e.preventDefault()
           p.onContextMenu({ x: e.clientX, y: e.clientY }, null)
         }}
-        onDragOver={(e) => {
-          if (!dragId.current) return
-          e.preventDefault()
-          e.dataTransfer.dropEffect = 'move'
+        onPointerMove={(e) => {
+          const d = drag.current
+          if (!d) return
+          if (!d.active) {
+            if (Math.abs(e.clientY - d.y0) < 6) return
+            d.active = true
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }
+          setDrop(dropIndexAt(e.clientY))
+          // Desplaza la lista al acercarse a los bordes.
+          const r = e.currentTarget.getBoundingClientRect()
+          if (e.clientY < r.top + 30) e.currentTarget.scrollTop -= 12
+          else if (e.clientY > r.bottom - 30) e.currentTarget.scrollTop += 12
         }}
-        onDrop={(e) => {
-          e.preventDefault()
-          if (dragId.current && drop !== null) p.onMove(dragId.current, drop)
-          dragId.current = null
+        onPointerUp={(e) => {
+          const d = drag.current
+          drag.current = null
+          if (d?.active) {
+            const to = dropIndexAt(e.clientY)
+            const from = p.pres.slides.findIndex((s) => s.id === d.id)
+            if (to !== from && to !== from + 1) p.onMove(d.id, to)
+          }
+          setDrop(null)
+        }}
+        onPointerCancel={() => {
+          drag.current = null
           setDrop(null)
         }}
       >
@@ -92,22 +128,11 @@ export function Thumbnails(p: ThumbnailsProps) {
             role="option"
             aria-selected={s.id === p.currentId}
             aria-label={`Diapositiva ${i + 1}${slideTitle(s) ? `: ${slideTitle(s)}` : ''}${s.hidden ? ' (oculta)' : ''}`}
-            draggable
-            onDragStart={(e) => {
-              dragId.current = s.id
-              e.dataTransfer.effectAllowed = 'move'
-              e.dataTransfer.setData('text/plain', `Diapositiva ${i + 1}`)
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              drag.current = { id: s.id, y0: e.clientY, active: false }
+              p.onSelect(s.id)
             }}
-            onDragEnd={() => {
-              dragId.current = null
-              setDrop(null)
-            }}
-            onDragOver={(e) => {
-              if (!dragId.current) return
-              const r = e.currentTarget.getBoundingClientRect()
-              setDrop(e.clientY < r.top + r.height / 2 ? i : i + 1)
-            }}
-            onMouseDown={() => p.onSelect(s.id)}
             onContextMenu={(e) => {
               e.preventDefault()
               p.onSelect(s.id)

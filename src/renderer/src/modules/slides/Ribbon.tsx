@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
 import {
-  AArrowDown,
-  AArrowUp,
   AlignCenter,
   AlignHorizontalDistributeCenter,
   AlignJustify,
@@ -12,7 +10,6 @@ import {
   Bold,
   BringToFront,
   ChartColumn,
-  Copy,
   EyeOff,
   FlipHorizontal2,
   FlipVertical2,
@@ -298,23 +295,17 @@ export function Ribbon(p: RibbonProps) {
               <ToolSelect
                 label="Fuente"
                 value={fmt && FONTS.includes(fmt.font) ? fmt.font : fmt?.font ? fmt.font : ''}
-                width={128}
+                width={116}
                 options={[...(fmt?.font && !FONTS.includes(fmt.font) ? [fmt.font] : []), ...FONTS].map((f) => ({ value: f, label: f, style: { fontFamily: f } }))}
                 onChange={(v) => ops.run({ font: v })}
               />
               <ToolSelect
                 label="Tamaño de fuente"
                 value={fmt?.size ?? ''}
-                width={58}
+                width={56}
                 options={[...(fmt?.size && !SIZES.includes(fmt.size) ? [fmt.size] : []), ...SIZES].map((s) => ({ value: s, label: s }))}
                 onChange={(v) => ops.run({ size: Number(v) })}
               />
-              <ToolButton label="Aumentar tamaño" shortcut="Ctrl Mayús >" disabled={!textSel} onClick={() => ops.growFont(1)}>
-                <AArrowUp size={16} />
-              </ToolButton>
-              <ToolButton label="Reducir tamaño" shortcut="Ctrl Mayús <" disabled={!textSel} onClick={() => ops.growFont(-1)}>
-                <AArrowDown size={16} />
-              </ToolButton>
               <ToolButton label="Negrita" shortcut="Ctrl B" active={!!fmt?.bold} disabled={!textSel} onClick={() => ops.toggle('bold')}>
                 <Bold size={16} />
               </ToolButton>
@@ -428,9 +419,6 @@ export function Ribbon(p: RibbonProps) {
                   />
                 )}
               </Dropdown>
-              <ToolButton label="Duplicar" shortcut="Ctrl D" disabled={!any} onClick={ops.duplicate}>
-                <Copy size={16} />
-              </ToolButton>
               <ToolButton label="Eliminar" shortcut="Supr" disabled={!any} onClick={ops.remove}>
                 <Trash2 size={16} />
               </ToolButton>

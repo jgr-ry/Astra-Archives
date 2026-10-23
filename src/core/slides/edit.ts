@@ -84,7 +84,7 @@ export function newTable(rows: number, cols: number, x: number, y: number, w: nu
     rows: Array.from({ length: rows }, (_, r) => ({
       h: rowH,
       cells: Array.from({ length: cols }, () => ({
-        paragraphs: [para('', {}, r === 0 ? { bold: true, color: 'bg1', size: 16 } : { size: 16, color: 'tx1' })],
+        paragraphs: [{ runs: [], endRun: r === 0 ? { bold: true, color: 'bg1', size: 16 } : { size: 16, color: 'tx1' } }],
         fill: { type: 'solid', color: r === 0 ? 'accent1' : r % 2 === 1 ? 'bg2' : 'bg1' } as Fill,
         borders: { l: border, r: border, t: border, b: border }
       }))

@@ -9,6 +9,7 @@ import Underline from '@tiptap/extension-underline'
 import Strike from '@tiptap/extension-strike'
 import Link from '@tiptap/extension-link'
 import { UndoRedo } from '@tiptap/extensions'
+import { Plugin } from '@tiptap/pm/state'
 import type { Paragraph, Run, Theme } from '@core/slides/model'
 import { paragraphAttrs, runCss } from '@core/slides/render'
 import { docToParagraphs, paragraphsToDoc, type PMJson } from '@core/slides/richtext'
@@ -33,7 +34,7 @@ function paraFromAttrs(a: Record<string, unknown>): Paragraph {
   }
 }
 
-function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back: boolean) => boolean }) {
+function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back: boolean) => boolean }, flags: () => RunProps) {
   const SlideParagraph = Node.create({
     name: 'paragraph',
     priority: 1000,
@@ -73,6 +74,36 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
       return ['span', { 'data-rs': '', style: runCss({ color: a.color ?? undefined, size: a.size ?? undefined, font: a.font ?? undefined }, theme) }, 0]
     }
   })
+  /**
+   * En un párrafo vacío, lo que se escribe toma el formato del final del párrafo (endRun) y las
+   * marcas por defecto del cuadro (negrita, cursiva…), como en PowerPoint.
+   */
+  const EmptyFormat = Extension.create({
+    name: 'slideEmptyFormat',
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          appendTransaction(_trs, _old, state) {
+            const sel = state.selection
+            if (!sel.empty || state.storedMarks !== null) return null
+            const parent = sel.$from.parent
+            if (parent.type.name !== 'paragraph' || parent.content.size > 0) return null
+            const end = (parent.attrs['endRun'] as RunProps | null) ?? {}
+            const def = flags()
+            const m = state.schema.marks
+            const marks = []
+            if (end.bold ?? def.bold) marks.push(m['bold']!.create())
+            if (end.italic ?? def.italic) marks.push(m['italic']!.create())
+            if (end.underline ?? def.underline) marks.push(m['underline']!.create())
+            if (end.strike ?? def.strike) marks.push(m['strike']!.create())
+            if (end.color !== undefined || end.size !== undefined || end.font !== undefined)
+              marks.push(m['runStyle']!.create({ color: end.color ?? null, size: end.size ?? null, font: end.font ?? null }))
+            return marks.length ? state.tr.setStoredMarks(marks) : null
+          }
+        })
+      ]
+    }
+  })
   const Keys = Extension.create({
     name: 'slideKeys',
     addKeyboardShortcuts() {
@@ -91,6 +122,9 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
           keys.onExit()
           return true
         },
+        // Seleccionar todo el texto sin seleccionar los párrafos en sí: al escribir encima se
+        // conserva el formato del primer párrafo (alineación, viñetas…), como en PowerPoint.
+        'Mod-a': () => selectAllText(this.editor),
         Tab: () => (keys.onTab ? keys.onTab(false) : level(1)),
         'Shift-Tab': () => (keys.onTab ? keys.onTab(true) : level(-1))
       }
@@ -108,8 +142,15 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
     Link.configure({ openOnClick: false, autolink: false, linkOnPaste: false, HTMLAttributes: { rel: null, target: null, class: null } }),
     RunStyle,
     UndoRedo,
+    EmptyFormat,
     Keys
   ]
+}
+
+/** Selecciona todo el texto como TextSelection (no AllSelection). */
+function selectAllText(editor: TiptapEditor): boolean {
+  const size = editor.state.doc.content.size
+  return editor.commands.setTextSelection({ from: 1, to: Math.max(1, size - 1) })
 }
 
 export interface TextEditorProps {
@@ -157,7 +198,7 @@ export function TextEditor(p: TextEditorProps) {
       slideExtensions(p.theme, {
         onExit: () => cb.current.onExit(),
         onTab: p.onTab ? (back) => cb.current.onTab?.(back) ?? false : undefined
-      }),
+      }, () => cb.current.defaults),
     // El editor se crea una vez por sesión de edición.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -196,9 +237,14 @@ export function TextEditor(p: TextEditorProps) {
     if (c.caretAt) {
       const pos = view.posAtCoords({ left: c.caretAt.x, top: c.caretAt.y })
       editor.chain().focus().setTextSelection(pos ? pos.pos : editor.state.doc.content.size).run()
-    } else if (c.selectAll) editor.chain().focus().selectAll().run()
-    else editor.commands.focus('end')
-    if (c.insert) editor.chain().selectAll().insertContent(c.insert).run()
+    } else if (c.selectAll && editor.state.doc.textContent.length > 0) {
+      editor.commands.focus()
+      selectAllText(editor)
+    } else editor.commands.focus('end')
+    if (c.insert) {
+      selectAllText(editor)
+      editor.chain().insertContent(c.insert).run()
+    }
     measure()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor])

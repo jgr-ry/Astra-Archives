@@ -286,14 +286,21 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textEditor, editorFmt, selected, pres.theme, editEl])
 
+  /** Marcador de contenido vacío de la diapositiva (ahí se colocan tablas, gráficos e imágenes). */
+  const emptyBody = (): SlideElement | undefined =>
+    live.current.slide?.elements.find((e) => e.kind === 'shape' && e.placeholder === 'body' && isEmptyBody(e.text) && e.w > W * 0.3 && e.h > H * 0.3)
+
   /* Elementos nuevos */
   const addElements = useCallback(
-    (els: SlideElement[], media: Record<string, Media> = {}, opts: { edit?: boolean } = {}) => {
+    (els: SlideElement[], media: Record<string, Media> = {}, opts: { edit?: boolean; replace?: string } = {}) => {
       const s = live.current.slide
       if (!s) return
       const id = s.id
+      // Con `replace`, el primer elemento ocupa el lugar (y la capa) de un marcador vacío.
+      const place = (list: SlideElement[]) =>
+        opts.replace && list.some((e) => e.id === opts.replace) ? [...list.flatMap((e) => (e.id === opts.replace ? [els[0]!] : [e])), ...els.slice(1)] : [...list, ...els]
       actions.commit(
-        (p) => ({ ...p, media: Object.keys(media).length ? { ...p.media, ...media } : p.media, slides: p.slides.map((x) => (x.id === id ? { ...x, elements: [...x.elements, ...els] } : x)) }),
+        (p) => ({ ...p, media: Object.keys(media).length ? { ...p.media, ...media } : p.media, slides: p.slides.map((x) => (x.id === id ? { ...x, elements: place(x.elements) } : x)) }),
         { sel: els.map((e) => e.id) }
       )
       if (opts.edit && els[0]) window.setTimeout(() => setEditing({ id: els[0]!.id, selectAll: true }), 0)
@@ -308,6 +315,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       if (!s) return
       const added: SlideElement[] = []
       const media: Record<string, Media> = {}
+      let replaceId: string | undefined
       for (const [i, it] of items.entries()) {
         try {
           const img = await prepareImage(it.name, it.bytes, it.type)
@@ -322,9 +330,13 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
             const fh = img.height * k
             added.push({ id: ph.id, kind: 'image', mediaId, x: ph.x + (ph.w - fw) / 2, y: ph.y + (ph.h - fh) / 2, w: fw, h: fh, rot: 0, line: { type: 'none' }, placeholder: 'pic', alt: it.name.replace(/\.[^.]+$/, '') } satisfies ImageElement)
           } else {
-            const { w, h } = fitSize(img.width * pxToPt, img.height * pxToPt, W * 0.6, H * 0.6)
-            const c = centered(p, w, h)
-            added.push({ id: newId(), kind: 'image', mediaId, x: c.x + i * 12, y: c.y + i * 12, w, h, rot: 0, line: { type: 'none' }, alt: it.name.replace(/\.[^.]+$/, '') } satisfies ImageElement)
+            const body = i === 0 && !placeholderId ? emptyBody() : undefined
+            const box = body ?? { x: W * 0.2, y: H * 0.2, w: W * 0.6, h: H * 0.6 }
+            const { w, h } = fitSize(img.width * pxToPt, img.height * pxToPt, box.w, box.h)
+            const x = body ? body.x + (body.w - w) / 2 : centered(p, w, h).x + i * 12
+            const y = body ? body.y + (body.h - h) / 2 : centered(p, w, h).y + i * 12
+            if (body) replaceId = body.id
+            added.push({ id: newId(), kind: 'image', mediaId, x, y, w, h, rot: 0, line: { type: 'none' }, alt: it.name.replace(/\.[^.]+$/, '') } satisfies ImageElement)
           }
         } catch (e) {
           servicesRef.current.toast('error', `No se pudo insertar «${it.name}»`, e instanceof Error ? e.message : String(e))
@@ -342,8 +354,9 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
           }),
           { sel: [first!.id] }
         )
-      } else addElements(added, media)
+      } else addElements(added, media, { replace: replaceId })
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [W, H, actions, addElements]
   )
 
@@ -480,16 +493,19 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
     },
     insertImage: () => void pickImages(),
     insertTable: (r, c) => {
+      const body = emptyBody()
+      if (body) return addElements([newTable(r, c, body.x, body.y, body.w)], {}, { replace: body.id })
       const w = Math.min(W * 0.8, c * 160)
       const t = newTable(r, c, 0, 0, w)
       const pos = centered(pres, t.w, t.h)
       addElements([{ ...t, x: pos.x, y: pos.y }])
     },
     insertChart: () => {
-      const c = newChart(0, 0, W * 0.6, H * 0.6)
-      const pos = centered(pres, c.w, c.h)
+      const body = emptyBody()
+      const c = body ? newChart(body.x, body.y, body.w, body.h) : newChart(0, 0, W * 0.6, H * 0.6)
+      const pos = body ? body : centered(pres, c.w, c.h)
       const el = { ...c, x: pos.x, y: pos.y }
-      addElements([el])
+      addElements([el], {}, { replace: body?.id })
       setChartEdit(el.id)
     },
     toggle: (mark) => {
@@ -512,6 +528,21 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
         if ('size' in props) attrs['size'] = props.size ?? null
         if ('font' in props) attrs['font'] = props.font ?? null
         if ('color' in props) attrs['color'] = props.color ?? null
+        const sel0 = ed.state.selection
+        if (sel0.empty) {
+          // Con el cursor dentro de una palabra, el formato se aplica a toda la palabra (como en PowerPoint).
+          const $p = sel0.$from
+          const text = $p.parent.textBetween(0, $p.parent.content.size, undefined, '\n')
+          const off = $p.parentOffset
+          let a = off
+          let b = off
+          while (a > 0 && /[\p{L}\p{N}]/u.test(text[a - 1]!)) a--
+          while (b < text.length && /[\p{L}\p{N}]/u.test(text[b]!)) b++
+          if (a < off && off < b) {
+            ed.chain().focus().setTextSelection({ from: $p.start() + a, to: $p.start() + b }).setMark('runStyle', attrs).setTextSelection(sel0.from).run()
+            return
+          }
+        }
         ed.chain().focus().setMark('runStyle', attrs).run()
         return
       }

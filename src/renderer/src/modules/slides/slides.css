@@ -70,6 +70,14 @@
 .sx-tb {
   border-bottom: 1px solid var(--line);
   min-height: 46px;
+  column-gap: 1px;
+}
+.sx-tb .tb-btn {
+  min-width: 28px;
+  padding: 0 5px;
+}
+.sx-tb .tb-sep {
+  margin: 0 4px;
 }
 .sx-btn-text {
   font-size: 12.5px;
