@@ -28,7 +28,44 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['Ctrl C / Ctrl X / Ctrl V', 'Copiar / cortar / pegar'],
       ['Ctrl F', 'Buscar'],
       ['Ctrl H', 'Buscar y reemplazar'],
-      ['Ctrl + / Ctrl −', 'Acercar / alejar']
+      ['Ctrl + rueda del ratón', 'Acercar o alejar']
+    ]
+  },
+  {
+    title: 'Documentos',
+    items: [
+      ['Ctrl B / Ctrl I / Ctrl U', 'Negrita / cursiva / subrayado'],
+      ['Ctrl Intro', 'Salto de página'],
+      ['Tab', 'Tabulación (en listas: aumentar nivel)'],
+      ['Ctrl + clic', 'Abrir un enlace'],
+      ['Doble clic en el encabezado o el pie', 'Editarlos']
+    ]
+  },
+  {
+    title: 'Hojas de cálculo',
+    items: [
+      ['F2', 'Editar la celda'],
+      ['Intro / Mayús Intro', 'Confirmar y bajar / subir'],
+      ['Tab / Mayús Tab', 'Confirmar y pasar a la derecha / izquierda'],
+      ['Ctrl Intro', 'Escribir lo mismo en toda la selección'],
+      ['Alt Intro', 'Salto de línea dentro de la celda'],
+      ['Ctrl flechas', 'Ir al borde de los datos'],
+      ['Mayús flechas', 'Ampliar la selección'],
+      ['Ctrl Inicio / Ctrl Fin', 'Primera / última celda con datos'],
+      ['Ctrl Av Pág / Ctrl Re Pág', 'Hoja siguiente / anterior'],
+      ['Ctrl A', 'Seleccionar la región de datos (dos veces: toda la hoja)'],
+      ['Ctrl espacio / Mayús espacio', 'Seleccionar columnas / filas'],
+      ['Ctrl + / Ctrl −', 'Insertar / eliminar filas, columnas o celdas'],
+      ['Ctrl D / Ctrl R', 'Rellenar hacia abajo / a la derecha'],
+      ['Ctrl ; / Ctrl Mayús ;', 'Fecha / hora actual'],
+      ['Alt =', 'Autosuma'],
+      ['F4', 'Alternar referencias absolutas ($) al escribir una fórmula'],
+      ['Ctrl 1', 'Formato de celdas'],
+      ['Ctrl T', 'Dar formato como tabla'],
+      ['Ctrl Mayús L', 'Activar o quitar el filtro'],
+      ['F9', 'Recalcular (HOY, AHORA, ALEATORIO…)'],
+      ['Mayús F11', 'Nueva hoja'],
+      ['Supr', 'Borrar el contenido']
     ]
   }
 ]
