@@ -478,6 +478,22 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         toast('success', `Creado «${res.value.name}»`)
       },
 
+      /** Crea un archivo nuevo a partir de una plantilla (pide dónde guardarlo). */
+      async createFromTemplate(kind: DocKind, name: string, build: () => Promise<Uint8Array>) {
+        let bytes: Uint8Array
+        try {
+          bytes = await build()
+        } catch (e) {
+          return toast('error', 'No se ha podido preparar la plantilla', e instanceof Error ? e.message : String(e))
+        }
+        const res = await api.files.createFrom(kind, name, bytes)
+        if (!res.ok) return fail('No se ha podido crear el archivo', res.error)
+        if (!res.value) return
+        dispatch({ type: 'open-tab', file: res.value })
+        void api.files.watch(res.value.path, res.value.stamp)
+        toast('success', `Creado «${res.value.name}»`)
+      },
+
       async reloadTab(id: string) {
         const tab = stateRef.current.tabs.find((t) => t.id === id)
         if (!tab) return

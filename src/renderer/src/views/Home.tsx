@@ -6,6 +6,7 @@ import { greeting } from '../lib/format'
 import { KINDS, KIND_EXT, KIND_TEXT } from '../lib/kinds'
 import { PaperArt } from '../components/art'
 import { FileList } from '../components/FileList'
+import { Templates } from '../components/Templates'
 
 export function CreateRow() {
   const { actions } = useStore()
@@ -71,6 +72,8 @@ export function Home() {
       </div>
 
       <CreateRow />
+
+      <Templates />
 
       <div className="section-head">
         <h2 className="section-title">Recientes</h2>

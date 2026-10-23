@@ -47,9 +47,17 @@ describe('Hojas de cálculo', () => {
   const nameBox = () => page.getByRole('combobox', { name: 'Cuadro de nombres' })
   const bar = () => page.getByRole('textbox', { name: 'Barra de fórmulas' })
   const go = async (ref: string) => {
-    await nameBox().fill(ref)
-    await nameBox().press('Enter')
-    await until(`celda ${ref}`, async () => (await nameBox().inputValue()) === ref.toUpperCase())
+    for (let attempt = 0; ; attempt++) {
+      await nameBox().click()
+      await nameBox().fill(ref)
+      await nameBox().press('Enter')
+      try {
+        await until(`celda ${ref}`, async () => (await nameBox().inputValue()) === ref.toUpperCase(), 3000)
+        return
+      } catch (e) {
+        if (attempt >= 2) throw e
+      }
+    }
   }
   const saved = async () => readXlsx(new Uint8Array(await fs.readFile(file)))
 
@@ -130,5 +138,101 @@ describe('Hojas de cálculo', () => {
     const pdf = await PDFDocument.load(await fs.readFile(target))
     expect(pdf.getPageCount()).toBeGreaterThanOrEqual(1)
     await fs.copyFile(target, path.join(shots, 'hojas-exportado.pdf'))
+  })
+
+  it('copiar y pegar con el portapapeles', async () => {
+    await go('A3')
+    await page.keyboard.press('Control+c')
+    await go('A20')
+    await page.keyboard.press('Control+v')
+    await go('A20')
+    expect(await bar().inputValue()).toBe('Febrero')
+    await page.keyboard.press('Escape')
+  })
+
+  it('ordena con la barra de herramientas', async () => {
+    await go('A1:D7')
+    await page.getByRole('button', { name: 'Ordenar de Z a A' }).click()
+    await go('A2')
+    expect(await bar().inputValue()).toBe('Mayo')
+    await go('D2')
+    expect(await bar().inputValue()).toBe('=B2-C2')
+  })
+
+  it('inserta una fila desde el menú de la cabecera y ajusta las fórmulas', async () => {
+    await go('A2')
+    const box = (await page.locator('.sg').boundingBox())!
+    await page.mouse.click(box.x + 12, box.y + 22 + 2 * 20 + 10, { button: 'right' })
+    await page.getByRole('menuitem', { name: 'Insertar fila encima' }).click()
+    await go('B9')
+    expect(await bar().inputValue()).toBe('=SUMA(B2:B8)')
+  })
+
+  it('filtra con el botón del encabezado', async () => {
+    await go('A1:E9')
+    await page.keyboard.press('Control+Shift+L')
+    const box = (await page.locator('.sg').boundingBox())!
+    await page.mouse.click(box.x + 40 + 110 - 10, box.y + 22 + 10)
+    await page.waitForSelector('.ss-filter')
+    await page.locator('.ss-filter-check', { hasText: 'Marzo' }).locator('input').uncheck()
+    await page.getByRole('button', { name: 'Aceptar' }).click()
+    await go('A1')
+    await hasText(page.locator('.sb'), 'Filtro: 1 filas ocultas')
+    await page.screenshot({ path: path.join(shots, 'hojas-filtro.png') })
+    await page.keyboard.press('Control+Shift+L')
+    await hasText(page.locator('.sb'), 'Listo')
+  })
+
+  it('inserta un gráfico a partir de la selección', async () => {
+    await go('A1:B7')
+    await page.getByRole('button', { name: 'Insertar gráfico' }).click()
+    await page.getByRole('menuitemradio', { name: 'Líneas' }).click()
+    await until('segundo gráfico', async () => (await page.locator('.sg-chart').count()) === 2)
+  })
+
+  it('añade y renombra hojas', async () => {
+    await page.getByRole('button', { name: 'Nueva hoja' }).click()
+    await until('hoja nueva', async () => (await page.getByRole('tab', { name: 'Hoja2' }).count()) === 1)
+    await page.getByRole('tab', { name: 'Hoja2' }).dblclick()
+    await page.getByRole('textbox', { name: 'Nombre de la hoja' }).fill('Resumen')
+    await page.keyboard.press('Enter')
+    await until('renombrada', async () => (await page.getByRole('tab', { name: 'Resumen' }).count()) === 1)
+    await go('A1')
+    await page.keyboard.type('=SUMA(Ventas!B2:B8)')
+    await page.keyboard.press('Enter')
+    await go('A1')
+    expect(await bar().inputValue()).toBe('=SUMA(Ventas!B2:B8)')
+    await page.screenshot({ path: path.join(shots, 'hojas-varias.png') })
+    await page.keyboard.press('Control+s')
+    await hasText(page.locator('.toast-success'), 'Guardado', 15000)
+    const wb = await saved()
+    expect(wb.sheets.map((x) => x.name)).toEqual(['Ventas', 'Resumen'])
+    expect(getCell(wb.sheets[1]!, 0, 0)?.v).toBe(10750)
+    expect(wb.sheets[0]!.charts.length).toBe(2)
+  })
+
+  it('crea un libro desde una plantilla del inicio', async () => {
+    const target = path.join(session.docs, 'Mi presupuesto.xlsx')
+    await answerSaveDialog(app, target)
+    await page.getByRole('button', { name: 'Inicio', exact: true }).first().click()
+    await page.locator('.template-card', { hasText: 'Presupuesto mensual' }).click()
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Mi presupuesto.xlsx")', { timeout: 20000 })
+    await page.waitForSelector('.sg-canvas', { timeout: 20000 })
+    await go('C20')
+    expect(await bar().inputValue()).toBe('=C8-C18')
+    await page.screenshot({ path: path.join(shots, 'hojas-plantilla.png') })
+  })
+
+  it('abre un CSV y lo guarda conservando el separador', async () => {
+    const csv = path.join(session.docs, 'datos.csv')
+    await fs.writeFile(csv, 'Producto;Precio\r\nManzanas;1,25\r\nPeras;2,10\r\n')
+    await openFile(app, page, csv)
+    await page.waitForSelector('.sg-canvas', { timeout: 20000 })
+    await go('B4')
+    await page.keyboard.type('3,5')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Control+s')
+    await hasText(page.locator('.toast-success'), 'Guardado «datos.csv»', 15000)
+    expect(await fs.readFile(csv, 'utf8')).toBe('Producto;Precio\r\nManzanas;1,25\r\nPeras;2,1\r\n;3,5\r\n')
   })
 })

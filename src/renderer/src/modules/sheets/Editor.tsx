@@ -133,6 +133,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
   const setSel = useCallback(
     (s: Selection) => {
       selections.current.set(wb.sheets[wb.active]!.id, s)
+      selRef.current = s
       setSelState(s)
     },
     [wb]
@@ -197,7 +198,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     [book, services]
   )
 
-  const rects = () => sel.ranges
+  const rects = () => selRef.current.ranges
   const focusGrid = () => requestAnimationFrame(() => grid.current?.focus())
 
   const switchSheet = (index: number) => {
@@ -830,9 +831,11 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
   }
 
   const contextMenu = (x: number, y: number, kind: 'cell' | 'row' | 'col') => {
-    const last = sel.ranges[sel.ranges.length - 1]!
+    // La selección puede haber cambiado en este mismo clic (aún no hay nuevo render).
+    const cur = selRef.current
+    const last = cur.ranges[cur.ranges.length - 1]!
     const n = kind === 'row' ? last.r2 - last.r1 + 1 : last.c2 - last.c1 + 1
-    const cell = getCell(sh, sel.active.r, sel.active.c)
+    const cell = getCell(sh, cur.active.r, cur.active.c)
     const items: MenuItem[] = [
       { label: 'Cortar', hint: 'Ctrl X', run: () => document.execCommand('cut') },
       { label: 'Copiar', hint: 'Ctrl C', run: () => document.execCommand('copy') },
@@ -889,9 +892,9 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
         { label: sh.autoFilter ? 'Quitar filtro' : 'Filtro', hint: 'Ctrl Mayús L', run: toggleFilter },
         'sep',
         { label: cell?.note ? 'Editar nota…' : 'Insertar nota…', run: () => setDialog({ kind: 'note' }) },
-        ...(cell?.note ? [{ label: 'Eliminar nota', run: () => run('Eliminar nota', (tx) => ops.setNote(tx, sid, sel.active.r, sel.active.c, undefined)) }] : []),
+        ...(cell?.note ? [{ label: 'Eliminar nota', run: () => run('Eliminar nota', (tx) => ops.setNote(tx, sid, cur.active.r, cur.active.c, undefined)) }] : []),
         { label: cell?.link ? 'Editar vínculo…' : 'Vínculo…', run: () => setDialog({ kind: 'link' }) },
-        ...(cell?.link ? [{ label: 'Abrir vínculo', run: () => openLink(cell.link!) }, { label: 'Quitar vínculo', run: () => run('Quitar vínculo', (tx) => ops.setLink(tx, sid, sel.active.r, sel.active.c, undefined)) }] : []),
+        ...(cell?.link ? [{ label: 'Abrir vínculo', run: () => openLink(cell.link!) }, { label: 'Quitar vínculo', run: () => run('Quitar vínculo', (tx) => ops.setLink(tx, sid, cur.active.r, cur.active.c, undefined)) }] : []),
         'sep',
         { label: 'Definir nombre…', run: () => setDialog({ kind: 'names', create: true }) },
         { label: 'Formato de celdas…', hint: 'Ctrl 1', run: () => setDialog({ kind: 'format' }) }

@@ -48,6 +48,7 @@ export function FormulaBar(p: {
           const ok = p.onNavigate(name)
           setNameError(!ok)
           if (!ok) nameRef.current?.select()
+          else if (/^[a-z]{1,3}\d+(:[a-z]{1,3}\d+)?$/i.test(name.trim())) setName(name.trim().toUpperCase())
         }}
       >
         <input
