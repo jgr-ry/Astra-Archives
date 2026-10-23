@@ -24,6 +24,8 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
       await nameBox().press('Enter')
       try {
         await until(`celda ${ref}`, async () => (await nameBox().inputValue()) === ref.toUpperCase(), 3000)
+        // El foco vuelve a la hoja en el siguiente fotograma: esperar antes de teclear.
+        await until('foco en la hoja', () => page.evaluate(() => !!(globalThis as unknown as { document: { activeElement: { classList: { contains(c: string): boolean } } | null } }).document.activeElement?.classList.contains('sg-input')), 3000)
         return
       } catch (e) {
         if (attempt >= 2) {
@@ -135,6 +137,7 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     await openFile(app, page, big)
     await page.waitForSelector('.sg-canvas', { timeout: 60000 })
     const openMs = Date.now() - t0
+    await until('foco en la hoja', () => page.evaluate(() => !!(globalThis as unknown as { document: { activeElement: { classList: { contains(c: string): boolean } } | null } }).document.activeElement?.classList.contains('sg-input')), 5000)
     // Mientras tanto la interfaz responde (la página contesta a una evaluación en poco tiempo).
     const t1 = Date.now()
     await page.evaluate(() => 1)

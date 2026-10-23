@@ -53,6 +53,8 @@ describe('Hojas de cálculo', () => {
       await nameBox().press('Enter')
       try {
         await until(`celda ${ref}`, async () => (await nameBox().inputValue()) === ref.toUpperCase(), 3000)
+        // El foco vuelve a la hoja en el siguiente fotograma: esperar antes de teclear.
+        await until('foco en la hoja', () => page.evaluate(() => !!(globalThis as unknown as { document: { activeElement: { classList: { contains(c: string): boolean } } | null } }).document.activeElement?.classList.contains('sg-input')), 3000)
         return
       } catch (e) {
         if (attempt >= 2) throw e
