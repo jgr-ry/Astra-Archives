@@ -100,7 +100,7 @@ export interface DocAttrs {
 }
 
 /** Atributos de párrafo. Medidas en puntos. */
-export interface ParagraphAttrs {
+export type ParagraphAttrs = {
   styleId: string
   textAlign: TextAlign | null
   indentLeft: number | null
