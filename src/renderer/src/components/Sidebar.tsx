@@ -1,4 +1,4 @@
-import { Clock, Folder, FolderPlus, Home, Settings, Star } from 'lucide-react'
+import { Clock, Folder, FolderPlus, Home, Keyboard, Settings, Star } from 'lucide-react'
 import { useStore, type View } from '../state/store'
 import { basename, samePath } from '../lib/format'
 import { KINDS, KIND_TEXT } from '../lib/kinds'
@@ -58,6 +58,11 @@ export function Sidebar() {
         </div>
       </nav>
       <div className="sidebar-foot">
+        <button className="side-item" onClick={() => actions.setDialog({ type: 'shortcuts' })}>
+          <Keyboard size={16} />
+          <span className="label">Atajos de teclado</span>
+          <kbd>F1</kbd>
+        </button>
         <button className="side-item" onClick={() => actions.setDialog({ type: 'settings' })}>
           <Settings size={16} />
           <span className="label">Ajustes</span>

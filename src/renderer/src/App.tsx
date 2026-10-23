@@ -6,6 +6,7 @@ import { RenameDialog, Toasts, TrashDialog } from './components/Dialogs'
 import { SearchPalette } from './components/SearchPalette'
 import { SettingsDialog } from './components/SettingsDialog'
 import { ConflictDialog, RecoveryDialog, UnsavedDialog } from './components/FileDialogs'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { Home } from './views/Home'
 import { FavoritesView, FolderView, KindView, RecentsView } from './views/Library'
 import { DocumentView } from './views/DocumentView'
@@ -41,6 +42,11 @@ function useShortcuts() {
   const { state, actions } = useStore()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F1') {
+        e.preventDefault()
+        actions.setDialog({ type: 'shortcuts' })
+        return
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const key = e.key.toLowerCase()
       const typing = (e.target as HTMLElement)?.matches?.('input, textarea, [contenteditable="true"]')
@@ -119,6 +125,7 @@ export function App() {
       {d?.type === 'unsaved' && <UnsavedDialog tabIds={d.tabIds} closingWindow={d.closingWindow} />}
       {d?.type === 'conflict' && <ConflictDialog tabId={d.tabId} />}
       {d?.type === 'recovery' && <RecoveryDialog />}
+      {d?.type === 'shortcuts' && <ShortcutsDialog />}
       <Toasts />
     </div>
   )

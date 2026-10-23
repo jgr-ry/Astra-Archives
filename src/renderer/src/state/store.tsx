@@ -65,6 +65,7 @@ export type DialogState =
   | { type: 'unsaved'; tabIds: string[]; closingWindow: boolean }
   | { type: 'conflict'; tabId: string }
   | { type: 'recovery' }
+  | { type: 'shortcuts' }
 
 interface State {
   ready: boolean
