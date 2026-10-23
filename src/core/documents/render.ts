@@ -42,7 +42,7 @@ function styleRules(d: StyleDef): string {
 /** CSS de los estilos del documento, limitado a `scope` (p. ej. «.de-doc»). */
 export function documentCss(styles: StyleSheet, scope: string): string {
   const out: string[] = []
-  out.push(`${scope}{${styleRules(styles.Normal)};overflow-wrap:break-word;tab-size:36pt}`)
+  out.push(`${scope}{${styleRules(styles.Normal)};overflow-wrap:break-word;tab-size:36pt;text-rendering:geometricPrecision;font-kerning:normal;font-variant-ligatures:none}`)
   for (const [id, d] of Object.entries(styles)) {
     out.push(`${scope} p[data-style="${id}"]{${styleRules(d)}}`)
   }
@@ -211,7 +211,8 @@ function blockHtml(n: PMNode, ctx: RenderCtx): string {
               .join('')}</tr>`
         )
         .join('')
-      return `<table>${colgroup}<tbody>${body}</tbody></table>`
+      const width = cols.length && cols.every((w) => w > 0) ? `${cols.reduce((a, b) => a + b, 0)}px` : '100%'
+      return `<table style="width:${width}">${colgroup}<tbody>${body}</tbody></table>`
     }
     case 'pageBreak':
       return '<div class="de-pagebreak-print"></div>'

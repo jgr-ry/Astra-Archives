@@ -665,9 +665,11 @@ async function readParagraph(ctx: Ctx, p: XNode): Promise<ParaResult> {
   const styleResolved = resolveStyle(ctx.styles, docStyleId)
 
   // Estilos que no son de los nuestros: su formato se aplica directamente al párrafo y a los runs.
-  const fromUnmapped: ParaProps = mapped ? {} : styleResolved.p
-  const runFromUnmapped: RunProps = mapped ? {} : styleResolved.r
-  if (!mapped && docStyleId !== ctx.styles.defaultParagraph) ctx.approximated.add('estilos de párrafo personalizados')
+  // «Párrafo de lista» solo aporta la sangría, que ya da la numeración: no es una aproximación.
+  const listParagraph = /^(ListParagraph|Prrafodelista|P[aá]rrafodelista)$/i.test(docStyleId)
+  const fromUnmapped: ParaProps = mapped || listParagraph ? {} : styleResolved.p
+  const runFromUnmapped: RunProps = mapped || listParagraph ? {} : styleResolved.r
+  if (!mapped && !listParagraph && docStyleId !== ctx.styles.defaultParagraph) ctx.approximated.add('estilos de párrafo personalizados')
 
   const pp: ParaProps = { ...fromUnmapped, ...direct }
   const numId = direct.numId ?? styleResolved.p.numId

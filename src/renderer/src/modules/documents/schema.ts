@@ -1,4 +1,5 @@
-import { Mark, Node, mergeAttributes, type Extensions } from '@tiptap/core'
+import { Extension, Mark, Node, mergeAttributes, type Extensions } from '@tiptap/core'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyle, Color, FontFamily, FontSize } from '@tiptap/extension-text-style'
 import Highlight from '@tiptap/extension-highlight'
@@ -269,6 +270,31 @@ const InlineImage = Image.extend({
   resize: { enabled: true, alwaysPreserveAspectRatio: true, minWidth: 24, minHeight: 24 }
 })
 
+/**
+ * Como en Word, cada sección termina en un párrafo: si acaba en una tabla, un índice o un salto
+ * de página (no en una lista), se añade uno vacío para poder seguir escribiendo debajo.
+ */
+export const TrailingParagraph = Extension.create({
+  name: 'trailingParagraph',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('astra-trailing-paragraph'),
+        appendTransaction: (trs, _old, state) => {
+          if (!trs.some((t) => t.docChanged)) return null
+          const para = state.schema.nodes['paragraph']!
+          const tr = state.tr
+          state.doc.forEach((section, offset) => {
+            const last = section.lastChild
+            if (last && last.type !== para && !/List$/.test(last.type.name)) tr.insert(tr.mapping.map(offset + section.nodeSize - 1), para.create())
+          })
+          return tr.docChanged ? tr.setMeta('addToHistory', false).setMeta('astraInternal', true) : null
+        }
+      })
+    ]
+  }
+})
+
 export function documentExtensions(extra: Extensions = []): Extensions {
   return [
     Doc,
@@ -306,6 +332,7 @@ export function documentExtensions(extra: Extensions = []): Extensions {
     CommentMark,
     InsertionMark,
     DeletionMark,
+    TrailingParagraph,
     ...extra
   ]
 }
