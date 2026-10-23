@@ -743,8 +743,15 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       return
     }
     const inThumbs = !!thumbsRef.current?.contains(document.activeElement)
-    if (editingRef.current || typingTarget(e.target)) return
     const { sel: s } = live.current.st
+    // Tamaño de letra: con elementos elegidos o mientras se escribe en ellos.
+    const growKey = ctrl && !e.altKey && (k === '>' || k === '<' || (e.shiftKey && (k === '.' || k === ',' || k === ':' || k === ';')))
+    if (growKey && (s.length || editingRef.current)) {
+      e.preventDefault()
+      ops.growFont(k === '>' || k === '.' || k === ':' ? 1 : -1)
+      return
+    }
+    if (editingRef.current || typingTarget(e.target)) return
     if (ctrl && !e.altKey) {
       const key = k.toLowerCase()
       if (key === 'z' && !e.shiftKey) return e.preventDefault(), actions.undo()
@@ -763,7 +770,6 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       }
       if (key === 'g') return e.preventDefault(), e.shiftKey ? ops.ungroup() : ops.group()
       if (s.length && (key === 'b' || key === 'i' || key === 'u')) return e.preventDefault(), ops.toggle(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline')
-      if (s.length && (k === '>' || k === '<' || (e.shiftKey && (key === '.' || key === ',')))) return e.preventDefault(), ops.growFont(k === '>' || key === '.' ? 1 : -1)
       return
     }
     if (k === 'Delete' || k === 'Backspace') {

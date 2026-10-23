@@ -125,12 +125,13 @@ describe('Presentaciones', () => {
     await page.mouse.down()
     await page.mouse.move(b2.x + b2.width + 80, b2.y + b2.height / 2, { steps: 6 })
     await page.mouse.up()
-    const transform = await handles.evaluate((el) => (el as HTMLElement).style.transform)
+    const transform = (await handles.getAttribute('style')) ?? ''
     expect(transform).toMatch(/rotate\((\d+)deg\)/)
     // Flechas: mover 10 pt con Mayús.
-    const before = await handles.evaluate((el) => (el as HTMLElement).style.left)
+    const left = async () => /left: ([\d.]+)px/.exec((await handles.getAttribute('style')) ?? '')?.[1]
+    const before = await left()
     await page.keyboard.press('Shift+ArrowRight')
-    await until('desplazada', async () => (await handles.evaluate((el) => (el as HTMLElement).style.left)) !== before)
+    await until('desplazada', async () => (await left()) !== before)
     await page.screenshot({ path: path.join(shots, 'presentaciones-forma.png') })
   })
 
@@ -178,9 +179,16 @@ describe('Presentaciones', () => {
     const bytes = [...(await fs.readFile(path.join(session.docs, 'captura.png')))]
     await canvas().click({ position: { x: 5, y: 5 } })
     await page.evaluate((data) => {
-      const dt = new DataTransfer()
-      dt.items.add(new File([new Uint8Array(data)], 'pegada.png', { type: 'image/png' }))
-      document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+      // Tipos mínimos del navegador (las pruebas se comprueban sin la librería DOM).
+      const w = globalThis as unknown as {
+        DataTransfer: new () => { items: { add(f: unknown): void } }
+        File: new (parts: unknown[], name: string, opts: { type: string }) => unknown
+        ClipboardEvent: new (type: string, init: Record<string, unknown>) => unknown
+        document: { activeElement: { dispatchEvent(e: unknown): boolean } | null }
+      }
+      const dt = new w.DataTransfer()
+      dt.items.add(new w.File([new Uint8Array(data)], 'pegada.png', { type: 'image/png' }))
+      w.document.activeElement!.dispatchEvent(new w.ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
     }, bytes)
     const img = canvas().locator('.si img')
     await until('imagen pegada', async () => (await img.count()) === 2)
@@ -375,7 +383,7 @@ describe('Presentaciones', () => {
     const g = new PptxGenJS()
     const sl = g.addSlide()
     sl.addText('Con forma libre', { x: 1, y: 1, w: 5, h: 1 })
-    sl.addShape(g.ShapeType.custGeom, { x: 1, y: 2, w: 3, h: 2, fill: { color: 'FF0000' }, points: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 1.5, y: 2 }, { close: true }] })
+    sl.addShape('custGeom' as Parameters<typeof sl.addShape>[0], { x: 1, y: 2, w: 3, h: 2, fill: { color: 'FF0000' }, points: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 1.5, y: 2 }, { close: true }] })
     const file = path.join(session.docs, 'Forma libre.pptx')
     await fs.writeFile(file, (await g.write({ outputType: 'uint8array' })) as Uint8Array)
     await openFile(app, page, file)
