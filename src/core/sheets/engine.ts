@@ -10,9 +10,9 @@
 import { MAX_COLS, MAX_ROWS, cellKey, decodeKey, rectContains, type Rect } from './address'
 import { jsDateToSerial } from './dates'
 import type { Node } from './formula/ast'
-import { evaluateToScalar } from './formula/evaluator'
+import { evaluateToScalar, tableRef } from './formula/evaluator'
 import { parseEn } from './formula/parser'
-import type { EvalContext, TableInfo } from './formula/types'
+import { isRef, type EvalContext, type TableInfo } from './formula/types'
 import { eachCellIn, getCell, sheetById, sheetByName, usedRect, type Cell, type Sheet, type Workbook } from './model'
 import { ERR, isError, type Scalar } from './values'
 
@@ -223,13 +223,19 @@ export class Engine {
           return
         }
         case 'struct': {
-          const t = n.table ? this.tableInfo(n.table) : null
-          if (t) out.push({ sid: t.sid, ...t.rect })
-          else if (!n.table) {
+          // Solo la parte de la tabla a la que apunta (no la tabla entera: la fila de totales
+          // depende de los datos y sería una referencia circular).
+          const k = this.currentKey >= 0 ? decodeKey(this.currentKey) : null
+          let t = n.table ? this.tableInfo(n.table) : null
+          if (!t && !n.table && k) {
             const sh = this.sheet(sid)
-            const k = this.currentKey >= 0 ? decodeKey(this.currentKey) : null
-            const tt = k && sh?.tables.find((x) => rectContains(x.rect, k.r, k.c))
-            if (tt) out.push({ sid, ...tt.rect })
+            const tt = sh?.tables.find((x) => rectContains(x.rect, k.r, k.c))
+            if (tt) t = { name: tt.name, sid, rect: tt.rect, headerRow: tt.headerRow, totalsRow: tt.totalsRow, columns: tt.columns }
+          }
+          if (t) {
+            const ref = tableRef(t, n, { sid: k?.sid ?? sid, row: k?.r ?? -1 })
+            if (isRef(ref)) out.push({ sid: ref.sid, r1: ref.r1, c1: ref.c1, r2: ref.r2, c2: ref.c2 })
+            else if (!n.items.includes('thisRow')) out.push({ sid: t.sid, ...t.rect })
           }
           return
         }

@@ -1,0 +1,146 @@
+/**
+ * CSV: lectura con detección del separador y del estilo de números, y escritura con el mismo
+ * estilo que tenía el archivo (para no cambiar comas por puntos al guardar).
+ */
+import { parseInput } from './format'
+import { newWorkbook, setCellRaw, type Workbook } from './model'
+import { isError, ERROR_ES, type Scalar } from './values'
+
+export interface CsvDialect {
+  sep: ',' | ';' | '\t' | '|'
+  /** Separador decimal de los números del archivo. */
+  decimal: ',' | '.'
+  /** El archivo empezaba con BOM UTF-8. */
+  bom: boolean
+  eol: '\r\n' | '\n'
+}
+
+function splitRecords(text: string, sep: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let field = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"'
+          i++
+        } else quoted = false
+      } else field += ch
+      continue
+    }
+    if (ch === '"' && field === '') quoted = true
+    else if (ch === sep) {
+      row.push(field)
+      field = ''
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
+    } else field += ch
+  }
+  if (field !== '' || row.length) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows
+}
+
+/** Elige el separador que da un número de columnas más constante en las primeras líneas. */
+export function detectDialect(text: string): CsvDialect {
+  const sample = text.slice(0, 20000)
+  const lines = sample.split(/\r?\n/).filter((l) => l.trim()).slice(0, 30)
+  let best: CsvDialect['sep'] = ','
+  let bestScore = -1
+  for (const sep of [';', ',', '\t', '|'] as const) {
+    const counts = splitRecords(lines.join('\n'), sep).map((r) => r.length)
+    if (!counts.length) continue
+    const first = counts[0]!
+    if (first < 2) continue
+    const consistent = counts.filter((c) => c === first).length / counts.length
+    const score = consistent * 10 + Math.min(first, 50) / 50
+    if (score > bestScore) {
+      bestScore = score
+      best = sep
+    }
+  }
+  // Con «;» lo habitual es la coma decimal (Excel en español); con «,» el punto.
+  let decimal: CsvDialect['decimal'] = best === ',' ? '.' : ','
+  if (best !== ',') {
+    const dots = (sample.match(/\d\.\d{1,2}(?!\d)/g) ?? []).length
+    const commas = (sample.match(/\d,\d+/g) ?? []).length
+    if (dots > commas * 2) decimal = '.'
+  }
+  return { sep: best, decimal, bom: text.charCodeAt(0) === 0xfeff, eol: /\r\n/.test(sample) ? '\r\n' : '\n' }
+}
+
+function decodeText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    // Archivos guardados por Excel en Windows con la codificación de Europa occidental.
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+export function readCsv(bytes: Uint8Array, sheetName = 'Hoja1'): { wb: Workbook; dialect: CsvDialect } {
+  let text = decodeText(bytes)
+  const dialect = detectDialect(text)
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
+  const wb = newWorkbook()
+  const sh = wb.sheets[0]!
+  sh.name = sheetName.slice(0, 31) || 'Hoja1'
+  const rows = splitRecords(text, dialect.sep)
+  rows.forEach((fields, r) => {
+    fields.forEach((raw, c) => {
+      if (raw === '') return
+      let input = raw
+      // Números con punto decimal en un archivo de ese estilo: se pasan a la forma española.
+      if (dialect.decimal === '.' && /^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(raw.trim())) input = raw.trim().replace('.', ',')
+      const parsed = raw.startsWith('=') ? { value: raw } : parseInput(input)
+      setCellRaw(sh, r, c, parsed.numFmt ? { v: parsed.value, s: { fmt: parsed.numFmt } } : { v: parsed.value })
+    })
+  })
+  return { wb, dialect }
+}
+
+function cellText(v: Scalar, decimal: ',' | '.'): string {
+  if (v === null) return ''
+  if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO'
+  if (isError(v)) return ERROR_ES[v.code]
+  if (typeof v === 'number') {
+    // Precisión completa (no la de la vista de la celda).
+    const s = String(v)
+    return decimal === ',' ? s.replace('.', ',') : s
+  }
+  return v
+}
+
+/** CSV de una hoja (solo valores). */
+export function writeCsv(wb: Workbook, sheetIndex: number, dialect: CsvDialect): Uint8Array {
+  const sh = wb.sheets[sheetIndex] ?? wb.sheets[0]!
+  let maxR = -1
+  let maxC = -1
+  for (const [r, row] of sh.rows)
+    for (const [c, cell] of row)
+      if (cell.v !== null) {
+        if (r > maxR) maxR = r
+        if (c > maxC) maxC = c
+      }
+  const lines: string[] = []
+  for (let r = 0; r <= maxR; r++) {
+    const row = sh.rows.get(r)
+    const fields: string[] = []
+    for (let c = 0; c <= maxC; c++) {
+      const t = cellText(row?.get(c)?.v ?? null, dialect.decimal)
+      fields.push(/["\r\n]/.test(t) || t.includes(dialect.sep) ? `"${t.replace(/"/g, '""')}"` : t)
+    }
+    lines.push(fields.join(dialect.sep))
+  }
+  const body = lines.join(dialect.eol) + (lines.length ? dialect.eol : '')
+  return new TextEncoder().encode((dialect.bom ? '﻿' : '') + body)
+}

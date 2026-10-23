@@ -118,7 +118,8 @@ export function ev(n: Node, ctx: EvalContext, depth: number): Value {
   }
 }
 
-function tableRef(t: NonNullable<ReturnType<EvalContext['table']>>, n: StructRefNode, ctx: EvalContext): Value {
+/** Área a la que apunta una referencia estructurada (para evaluar y para el grafo de dependencias). */
+export function tableRef(t: NonNullable<ReturnType<EvalContext['table']>>, n: StructRefNode, ctx: Pick<EvalContext, 'sid' | 'row'>): Value {
   const { rect } = t
   const dataTop = rect.r1 + (t.headerRow ? 1 : 0)
   const dataBottom = rect.r2 - (t.totalsRow ? 1 : 0)
