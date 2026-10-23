@@ -120,7 +120,10 @@ function headingEntries(doc: PMNodeType, result: PaginationResult | null) {
   return out
 }
 
-/** Asigna marcadores a los títulos y rellena (o inserta) el índice con los números de página actuales. */
+/**
+ * Asigna marcadores a los títulos y rellena (o inserta) el índice con los números de página actuales.
+ * Devuelve si ya había un índice (entonces solo se actualiza).
+ */
 function refreshToc(editor: TiptapEditor, result: PaginationResult | null, insert: boolean): boolean {
   const { state } = editor
   const tr = state.tr
@@ -145,9 +148,8 @@ function refreshToc(editor: TiptapEditor, result: PaginationResult | null, inser
     const toc = state.schema.nodes['toc']!.create({ entries })
     tr.replaceSelectionWith(toc)
   }
-  if (!tr.docChanged) return found
-  editor.view.dispatch(tr.setMeta('astraInternal', true))
-  return true
+  if (tr.docChanged) editor.view.dispatch(tr.setMeta('astraInternal', true))
+  return found
 }
 
 /** Copia del JSON con los números de página del índice al día (para imprimir / exportar a PDF). */

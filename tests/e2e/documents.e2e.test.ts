@@ -179,4 +179,63 @@ describe('Documentos', () => {
     await hasText(page.locator('.de-panel .de-card'), 'Revisar esta frase')
     expect(await editor().locator('p', { hasText: 'Segundo punto añadido' }).count()).toBe(1)
   })
+
+  it('inserta un índice con los números de página reales', async () => {
+    await editor().locator('p[data-style="Title"]').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Más elementos' }).click()
+    await page.locator('.tb-menu button', { hasText: 'Índice' }).click()
+    await until('índice', async () => (await editor().locator('.de-toc a').count()) >= 4)
+    // Tras estabilizarse la paginación, cada entrada tiene su página.
+    await until('páginas del índice', async () => {
+      const last = await editor().locator('.de-toc a span:last-child').allTextContents()
+      return last.length > 0 && last.every((t) => /^\d+$/.test(t))
+    })
+    expect(await editor().locator('.de-toc a', { hasText: 'Resumen' }).count()).toBe(1)
+  })
+
+  it('inserta una nota al pie y se edita en la lista de notas', async () => {
+    await editor().locator('p', { hasText: 'Explica la situación' }).click()
+    await page.keyboard.press('End')
+    await page.getByRole('button', { name: 'Más elementos' }).click()
+    await page.locator('.tb-menu button', { hasText: 'Nota al pie' }).click()
+    const note = page.getByRole('textbox', { name: 'Nota 1' })
+    await until('nota con foco', async () => await note.evaluate((el) => el === document.activeElement))
+    await page.keyboard.type('Fuente: datos internos.')
+    expect(await editor().locator('sup.de-fn-live').count()).toBe(1)
+  })
+
+  it('inserta una imagen ajustada al ancho del texto', async () => {
+    const png = path.join(session.docs, 'captura.png')
+    await fs.copyFile(path.join(shots, 'documentos-abierto.png'), png)
+    await editor().locator('p', { hasText: 'Escribe aquí' }).click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await answerOpenDialog(app, [png])
+    await page.getByRole('button', { name: 'Insertar imagen' }).click()
+    const img = editor().locator('img:not(.ProseMirror-separator)')
+    await until('imagen', async () => (await img.count()) === 1)
+    const src = (await img.getAttribute('src')) ?? ''
+    expect(src.startsWith('data:image/png;base64,')).toBe(true)
+    const width = await img.evaluate((el) => el.getBoundingClientRect().width)
+    expect(width).toBeGreaterThan(100)
+    expect(width).toBeLessThanOrEqual(606)
+    await page.screenshot({ path: path.join(shots, 'documentos-imagen-indice.png') })
+  })
+
+  it('guarda la nota, la imagen y el índice en el DOCX', async () => {
+    await page.keyboard.press('Control+s')
+    await hasText(page.locator('.toast-success'), 'Guardado', 15000)
+    const doc = await saved()
+    let note = ''
+    let images = 0
+    walk(doc, (n) => {
+      if (n.type === 'footnote') note = String(n.attrs?.['text'] ?? '')
+      if (n.type === 'image') images++
+    })
+    expect(note).toBe('Fuente: datos internos.')
+    expect(images).toBe(1)
+    expect(textOf(doc)).toContain('Resumen')
+  })
 })
