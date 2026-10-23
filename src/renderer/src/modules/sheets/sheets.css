@@ -715,3 +715,13 @@
   flex: 1;
   min-width: 0;
 }
+
+.sg-prompt {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.sg-prompt strong {
+  display: block;
+  margin-bottom: 2px;
+}

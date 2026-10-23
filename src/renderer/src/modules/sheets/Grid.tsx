@@ -736,6 +736,12 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(p, ref) {
   )
 
   const validationBox = validationButton ? vbBox() : null
+  const promptText = useMemo(() => {
+    if (p.editing) return null
+    const v = validationAt(sh, sel.active.r, sel.active.c)
+    return v?.prompt ? { title: v.promptTitle, text: v.prompt } : null
+  }, [sh, sel.active, p.editing, p.version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const promptBox = promptText ? rectBox(input0, expandToMerges(sh, { r1: sel.active.r, c1: sel.active.c, r2: sel.active.r, c2: sel.active.c })) : null
   const fw = cols.pos(sh.freeze.cols) * zoom
   const fh = rows.pos(sh.freeze.rows) * zoom
 
@@ -798,6 +804,13 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(p, ref) {
       {validationBox && (
         <div className="sg-dv-btn" style={{ left: validationBox.x, top: validationBox.y, height: validationBox.h }} aria-hidden="true">
           ▾
+        </div>
+      )}
+
+      {promptText && promptBox && !hoverNote && (
+        <div className="sg-note sg-prompt" role="note" style={{ left: Math.min(promptBox.x + 8, size.w - 240), top: promptBox.y + promptBox.h + 4 }}>
+          {promptText.title && <strong>{promptText.title}</strong>}
+          {promptText.text}
         </div>
       )}
 
