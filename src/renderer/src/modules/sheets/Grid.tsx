@@ -44,7 +44,7 @@ export interface GridProps {
   onResize(axis: 'row' | 'col', indices: number[], px: number | null): void
   onAutofit(axis: 'row' | 'col', indices: number[]): void
   onContextMenu(x: number, y: number, kind: 'cell' | 'row' | 'col'): void
-  onFilterButton(c: number, x: number, y: number): void
+  onFilterButton(r: number, c: number, x: number, y: number): void
   onValidationList(r: number, c: number, x: number, y: number): void
   onPickRef(rect: Rect, sheetName: string): void
   canPick(): boolean
@@ -396,7 +396,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(p, ref) {
       if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
         e.preventDefault()
         const box = wrap.current!.getBoundingClientRect()
-        p.onFilterButton(b.c, box.left + b.x, box.top + b.y + b.h + 2)
+        p.onFilterButton(b.r, b.c, box.left + b.x, box.top + b.y + b.h + 2)
         return
       }
     }

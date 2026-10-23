@@ -1109,8 +1109,9 @@ export function setValidation(tx: Tx, sid: number, rects: Rect[], v: Omit<Valida
 
 export function setAutoFilter(tx: Tx, sid: number, rect: Rect | null) {
   const sh = tx.meta(sid)
-  sh.filteredRows = new Set()
+  if (rect && sh.tables.some((t) => rectsIntersect(t.rect, rect))) throw new EditError('Las tablas ya tienen su propio filtro: usa los botones de su encabezado.')
   sh.autoFilter = rect ? { rect, columns: [] } : undefined
+  applyFilter(sh)
 }
 
 function shownText(cell: Cell | undefined): string {
@@ -1155,39 +1156,60 @@ function wildcard(p: string): RegExp {
   return new RegExp(`^${re}$`, 'i')
 }
 
-/** Recalcula qué filas oculta el filtro automático de la hoja. */
-export function applyFilter(sh: Sheet) {
+/** Área con filtro (filtro automático o tabla) a la que pertenece una celda de encabezado. */
+export interface FilterTarget {
+  table?: string
+  rect: Rect
+  columns: FilterColumn[]
+}
+
+export function filterTargetAt(sh: Sheet, r: number, c: number): FilterTarget | null {
+  const t = sh.tables.find((x) => x.showFilter && x.headerRow && x.rect.r1 === r && c >= x.rect.c1 && c <= x.rect.c2)
+  if (t) return { table: t.name, rect: { ...t.rect, r2: t.totalsRow ? t.rect.r2 - 1 : t.rect.r2 }, columns: t.filter ?? [] }
   const af = sh.autoFilter
+  if (af && af.rect.r1 === r && c >= af.rect.c1 && c <= af.rect.c2) return { rect: af.rect, columns: af.columns }
+  return null
+}
+
+/** Recalcula qué filas ocultan el filtro automático y los filtros de las tablas. */
+export function applyFilter(sh: Sheet) {
   sh.filteredRows = new Set()
-  if (!af || !af.columns.length) return
-  for (let r = af.rect.r1 + 1; r <= af.rect.r2; r++) {
-    for (const fc of af.columns) {
-      if (!passes(getCell(sh, r, af.rect.c1 + fc.col), fc)) {
-        sh.filteredRows.add(r)
-        break
+  const targets: FilterTarget[] = []
+  if (sh.autoFilter) targets.push({ rect: sh.autoFilter.rect, columns: sh.autoFilter.columns })
+  for (const t of sh.tables) if (t.filter?.length) targets.push({ table: t.name, rect: { ...t.rect, r2: t.totalsRow ? t.rect.r2 - 1 : t.rect.r2 }, columns: t.filter })
+  for (const tg of targets) {
+    if (!tg.columns.length) continue
+    for (let r = tg.rect.r1 + 1; r <= tg.rect.r2; r++) {
+      for (const fc of tg.columns) {
+        if (!passes(getCell(sh, r, tg.rect.c1 + fc.col), fc)) {
+          sh.filteredRows.add(r)
+          break
+        }
       }
     }
   }
 }
 
-export function setFilterColumn(tx: Tx, sid: number, col: number, fc: Omit<FilterColumn, 'col'> | null) {
+/** Cambia el filtro de una columna (absoluta) del área de filtro cuyo encabezado está en `headerRow`. */
+export function setFilterColumn(tx: Tx, sid: number, col: number, fc: Omit<FilterColumn, 'col'> | null, headerRow?: number) {
   const sh = tx.meta(sid)
-  const af = sh.autoFilter
-  if (!af) return
-  const rel = col - af.rect.c1
-  const columns = af.columns.filter((x) => x.col !== rel)
+  const target = filterTargetAt(sh, headerRow ?? sh.autoFilter?.rect.r1 ?? -1, col)
+  if (!target) return
+  const rel = col - target.rect.c1
+  const columns = target.columns.filter((x) => x.col !== rel)
   if (fc && (fc.values || fc.custom)) columns.push({ ...fc, col: rel })
-  sh.autoFilter = { ...af, columns }
+  if (target.table) sh.tables = sh.tables.map((t) => (t.name === target.table ? { ...t, filter: columns } : t))
+  else if (sh.autoFilter) sh.autoFilter = { ...sh.autoFilter, columns }
   applyFilter(sh)
 }
 
-/** Valores distintos (tal como se ven) de una columna del filtro, para la lista de casillas. */
-export function filterValues(sh: Sheet, col: number): { values: string[]; blanks: boolean } {
-  const af = sh.autoFilter
-  if (!af) return { values: [], blanks: false }
+/** Valores distintos (tal como se ven) de una columna de un área de filtro, para la lista de casillas. */
+export function filterValues(sh: Sheet, col: number, rect?: Rect): { values: string[]; blanks: boolean } {
+  const area = rect ?? sh.autoFilter?.rect
+  if (!area) return { values: [], blanks: false }
   const set = new Set<string>()
   let blanks = false
-  for (let r = af.rect.r1 + 1; r <= af.rect.r2; r++) {
+  for (let r = area.r1 + 1; r <= area.r2; r++) {
     const t = shownText(getCell(sh, r, col))
     if (t === '') blanks = true
     else set.add(t)
@@ -1277,6 +1299,7 @@ export function updateTable(tx: Tx, sid: number, name: string, patch: Partial<Pi
 export function removeTable(tx: Tx, sid: number, name: string) {
   const sh = tx.meta(sid)
   sh.tables = sh.tables.filter((t) => t.name !== name)
+  applyFilter(sh)
   tx.structural()
 }
 

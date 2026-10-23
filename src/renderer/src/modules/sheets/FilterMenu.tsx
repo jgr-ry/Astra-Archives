@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownAZ, ArrowUpZA } from 'lucide-react'
 import type { FilterColumn, Sheet } from '@core/sheets/model'
-import { filterValues } from '@core/sheets/ops'
+import { filterTargetAt, filterValues } from '@core/sheets/ops'
 
 type Op = NonNullable<FilterColumn['custom']>['conds'][number]['op']
 const OPS: { id: Op; label: string }[] = [
@@ -16,6 +16,7 @@ const OPS: { id: Op; label: string }[] = [
 /** Menú del botón de filtro: ordenar, buscar, casillas de valores y condición personalizada. */
 export function FilterMenu({
   sh,
+  row,
   col,
   x,
   y,
@@ -24,6 +25,7 @@ export function FilterMenu({
   onApply
 }: {
   sh: Sheet
+  row: number
   col: number
   x: number
   y: number
@@ -31,9 +33,9 @@ export function FilterMenu({
   onSort(desc: boolean): void
   onApply(fc: Omit<FilterColumn, 'col'> | null): void
 }) {
-  const af = sh.autoFilter!
-  const current = af.columns.find((c) => c.col === col - af.rect.c1)
-  const { values, blanks } = useMemo(() => filterValues(sh, col), [sh, col])
+  const target = filterTargetAt(sh, row, col)!
+  const current = target.columns.find((c) => c.col === col - target.rect.c1)
+  const { values, blanks } = useMemo(() => filterValues(sh, col, target.rect), [sh, col, target.rect])
   const [checked, setChecked] = useState<Set<string>>(() => new Set(current?.values ?? values))
   const [blankOn, setBlankOn] = useState(current?.values ? !!current.blanks : true)
   const [search, setSearch] = useState('')

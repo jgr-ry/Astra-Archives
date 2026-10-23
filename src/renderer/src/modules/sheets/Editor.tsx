@@ -145,7 +145,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
   const [clip, setClip] = useState<ops.Clip | null>(null)
   const clipText = useRef<string>('')
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
-  const [filterMenu, setFilterMenu] = useState<{ c: number; x: number; y: number } | null>(null)
+  const [filterMenu, setFilterMenu] = useState<{ r: number; c: number; x: number; y: number } | null>(null)
   const [listMenu, setListMenu] = useState<{ r: number; c: number; x: number; y: number; options: string[] } | null>(null)
   const [find, setFind] = useState<{ replace: boolean } | null>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
@@ -1133,7 +1133,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
           onResize={resize}
           onAutofit={autofit}
           onContextMenu={contextMenu}
-          onFilterButton={(c, x, y) => setFilterMenu({ c, x, y })}
+          onFilterButton={(r, c, x, y) => setFilterMenu({ r, c, x, y })}
           onValidationList={showList}
           onPickRef={pickRef}
           canPick={canPick}
@@ -1181,20 +1181,21 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
       </div>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => (setMenu(null), focusGrid())} />}
-      {filterMenu && sh.autoFilter && (
+      {filterMenu && ops.filterTargetAt(sh, filterMenu.r, filterMenu.c) && (
         <FilterMenu
           sh={sh}
+          row={filterMenu.r}
           col={filterMenu.c}
           x={filterMenu.x}
           y={filterMenu.y}
           onClose={() => (setFilterMenu(null), focusGrid())}
           onSort={(desc) => {
-            const af = sh.autoFilter!
-            run('Ordenar', (tx) => ops.sortRange(tx, sid, af.rect, [{ col: filterMenu.c, desc }], true))
+            const target = ops.filterTargetAt(sh, filterMenu.r, filterMenu.c)!
+            run('Ordenar', (tx) => ops.sortRange(tx, sid, target.rect, [{ col: filterMenu.c, desc }], true))
             setFilterMenu(null)
           }}
           onApply={(fc) => {
-            run('Filtrar', (tx) => ops.setFilterColumn(tx, sid, filterMenu.c, fc))
+            run('Filtrar', (tx) => ops.setFilterColumn(tx, sid, filterMenu.c, fc, filterMenu.r))
             setFilterMenu(null)
             focusGrid()
           }}

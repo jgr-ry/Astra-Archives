@@ -642,6 +642,10 @@ export function filterButtons(p: PaintInput): { r: number; c: number; x: number;
   }
   const af = p.sh.autoFilter
   if (af) for (let c = af.rect.c1; c <= af.rect.c2; c++) add(af.rect.r1, c, af.columns.some((x) => x.col === c - af.rect.c1))
+  for (const t of p.sh.tables) {
+    if (!t.showFilter || !t.headerRow) continue
+    for (let c = t.rect.c1; c <= t.rect.c2; c++) add(t.rect.r1, c, !!t.filter?.some((x) => x.col === c - t.rect.c1))
+  }
   return out
 }
 

@@ -163,6 +163,17 @@ describe('Edición de hojas: entrada, deshacer y recálculo', () => {
     expect(t.sh().filteredRows.size).toBe(0)
   })
 
+  it('las tablas filtran desde su encabezado', () => {
+    const t = setup({ A1: 'Fruta', B1: 'Kilos', A2: 'Pera', B2: '2', A3: 'Uva', B3: '5', A4: 'Pera', B4: '1' })
+    t.book.edit('Tabla', (tx) => ops.createTable(tx, t.sid, { r1: 0, c1: 0, r2: 3, c2: 1 }, true))
+    expect(ops.filterTargetAt(t.sh(), 0, 1)?.table).toBe('Tabla1')
+    t.book.edit('Filtrar', (tx) => ops.setFilterColumn(tx, t.sid, 0, { values: ['Pera'] }, 0))
+    expect([...t.sh().filteredRows]).toEqual([2])
+    expect(() => t.book.edit('Filtro', (tx) => ops.setAutoFilter(tx, t.sid, { r1: 0, c1: 0, r2: 3, c2: 1 }))).toThrow(/propio filtro/)
+    t.book.undo()
+    expect(t.sh().filteredRows.size).toBe(0)
+  })
+
   it('combinar conserva el valor de arriba a la izquierda', () => {
     const t = setup({ A1: '', B1: 'Hola', A2: 'x' })
     t.book.edit('Combinar', (tx) => ops.mergeCells(tx, t.sid, { r1: 0, c1: 0, r2: 1, c2: 1 }))
