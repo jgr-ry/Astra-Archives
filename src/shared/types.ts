@@ -111,6 +111,8 @@ export interface Settings {
   autosaveSeconds: number
   /** Copias anteriores que se guardan de cada archivo al sobrescribirlo. */
   versionsToKeep: number
+  /** Comprobar actualizaciones al iniciar (la única función que usa Internet). Desactivado por defecto. */
+  checkUpdates: boolean
 }
 
 export interface RecoverySnapshot {
@@ -156,4 +158,15 @@ export interface SavedFile {
 export interface FileFilter {
   name: string
   extensions: string[]
+}
+
+export type UpdateInfo =
+  | { status: 'available'; current: string; latest: string; url?: string; notes?: string }
+  | { status: 'current'; current: string; latest: string }
+  | { status: 'unavailable' | 'error'; current: string; message: string }
+
+export interface AssociationState {
+  /** Solo en la versión instalada para Windows. */
+  available: boolean
+  associated: boolean
 }

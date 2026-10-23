@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Download, FileDown, FolderOpen, MoreHorizontal, Printer, RefreshCw, Save, Star, X } from 'lucide-react'
 import { registerEditorHandle, useIsFavorite, useStore, type Tab } from '../state/store'
 import { KindIcon } from '../components/art'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { Menu } from '../components/Menu'
 import { EDITORS } from '../modules/registry'
 import type { EditorHandle } from '../modules/types'
@@ -137,13 +138,27 @@ function EditorHost({ tab }: { tab: Tab }) {
   )
 }
 
+const EDITOR_NAMES = {
+  document: 'el editor de documentos',
+  spreadsheet: 'el editor de hojas de cálculo',
+  presentation: 'el editor de presentaciones',
+  pdf: 'el editor de PDF'
+} as const
+
 export function DocumentView({ tab }: { tab: Tab }) {
+  const { actions } = useStore()
   return (
     <div className="doc-view">
       <DocBar tab={tab} />
       <ExternalBanner tab={tab} />
       <div className="doc-body">
-        <EditorHost key={`${tab.id}:${tab.revision}`} tab={tab} />
+        <ErrorBoundary
+          key={`${tab.id}:${tab.revision}`}
+          what={EDITOR_NAMES[tab.file.format.kind]}
+          onRetry={() => void actions.reloadTab(tab.id)}
+        >
+          <EditorHost tab={tab} />
+        </ErrorBoundary>
       </div>
     </div>
   )

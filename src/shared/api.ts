@@ -1,6 +1,8 @@
 import type {
   AppInfo,
+  AssociationState,
   FileFilter,
+  UpdateInfo,
   PickedFile,
   PrintOptions,
   SavedFile,
@@ -35,6 +37,16 @@ export interface AstraApi {
     printToPdf(html: string, options?: PrintOptions): Promise<Result<Uint8Array>>
     /** Abre el diálogo de impresión de Windows para un HTML autocontenido. */
     printHtml(html: string, options?: PrintOptions): Promise<Result<void>>
+    /** Consulta si hay una versión nueva (usa Internet; solo a petición o si está activado). */
+    checkForUpdates(): Promise<UpdateInfo>
+    /** Abre en el navegador la página de descarga de una versión (solo github.com). */
+    openReleasePage(url: string): Promise<void>
+    /** Abre la carpeta de registros de diagnóstico. */
+    openLogs(): Promise<void>
+    /** Anota un error de la interfaz en el registro local. */
+    logError(message: string, detail?: string): void
+    associations(): Promise<AssociationState>
+    setAssociated(associated: boolean): Promise<Result<AssociationState>>
   }
   /** Canales propios de cada módulo; solo se admiten los que empiezan por 'mod:'. */
   invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T>
@@ -44,6 +56,8 @@ export interface AstraApi {
     readBytes(path: string): Promise<Result<Uint8Array>>
     /** Pide ubicación y crea un documento vacío. `null` si el usuario cancela. */
     create(kind: DocKind): Promise<Result<OpenedFile | null>>
+    /** Pide ubicación y crea un documento a partir de una plantilla (contenido ya generado). */
+    createFrom(kind: DocKind, suggestedName: string, data: Uint8Array): Promise<Result<OpenedFile | null>>
     save(path: string, data: Uint8Array, expected: FileStamp | null): Promise<Result<FileStamp>>
     /**
      * Pide destino y escribe un archivo nuevo («Guardar como», «Exportar»). Si el usuario elige un
@@ -99,6 +113,13 @@ export const IPC = {
   forceClose: 'app:force-close',
   printToPdf: 'app:print-to-pdf',
   printHtml: 'app:print-html',
+  checkUpdates: 'app:check-updates',
+  openReleasePage: 'app:open-release-page',
+  openLogs: 'app:open-logs',
+  logError: 'app:log-error',
+  associations: 'app:associations',
+  setAssociated: 'app:set-associated',
+  filesCreateFrom: 'files:create-from',
   filesSaveAs: 'files:save-as',
   filesSaveMany: 'files:save-many',
   filesPick: 'files:pick',

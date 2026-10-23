@@ -43,6 +43,24 @@ export async function createDocument(kind: DocKind, targetPath: string): Promise
   return (await openDocument(targetPath)).file
 }
 
+/**
+ * Crea un archivo nuevo con un contenido ya generado (p. ej. una plantilla) y lo valida abriéndolo.
+ * Nunca sobrescribe. Si el contenido no es válido, borra lo escrito y falla.
+ */
+export async function createDocumentFrom(kind: DocKind, targetPath: string, data: Uint8Array): Promise<OpenedFile> {
+  const expected = FORMATS[DEFAULT_FORMAT[kind]].extension
+  if (extensionOf(targetPath) !== expected) targetPath = `${targetPath}.${expected}`
+  await atomicWrite(targetPath, data, { overwrite: false })
+  try {
+    const { file } = await openDocument(targetPath)
+    if (file.format.kind !== kind) throw new AstraError('corrupt', 'La plantilla no ha generado el tipo de archivo esperado.')
+    return file
+  } catch (err) {
+    await fs.rm(targetPath, { force: true })
+    throw toAstraError(err)
+  }
+}
+
 /** Copia junto al original con un nombre libre. Usa COPYFILE_EXCL: nunca pisa nada. */
 export async function duplicateDocument(filePath: string): Promise<string> {
   const target = await uniqueSibling(filePath)

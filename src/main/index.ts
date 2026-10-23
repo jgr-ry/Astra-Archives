@@ -8,6 +8,7 @@ import { sanitizeLibrary } from '@core/files/library'
 import { formatFromExtension } from '@core/formats/registry'
 import { sanitizeSettings } from '@core/settings'
 import { attachContextMenu } from './contextMenu'
+import { installCrashLogging, log } from './log'
 import { registerIpc, type MainContext } from './ipc'
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol'
 import { JsonStore } from './store'
@@ -118,6 +119,8 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   void app.whenReady().then(async () => {
+    installCrashLogging()
+    log('info', 'main', `Inicio de Astra Archives ${app.getVersion()} en ${process.platform} ${os.release()}`)
     app.setAppUserModelId('com.jgrry.astraarchives')
     if (!isDev) serveRenderer(path.join(__dirname, '../renderer'))
     // Sin menú nativo: la aplicación tiene sus propios atajos y así Ctrl +/− no amplía toda la ventana.

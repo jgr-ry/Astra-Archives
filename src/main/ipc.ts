@@ -5,7 +5,7 @@ import { IPC } from '@shared/api'
 import type { DocKind, FileFilter, FileStamp, LibraryState, PrintOptions, Settings } from '@shared/types'
 import { AstraError, attempt } from '@core/errors'
 import { atomicWrite } from '@core/files/atomic'
-import { createDocument, duplicateDocument, openDocument, renameDocument } from '@core/files/documents'
+import { createDocument, createDocumentFrom, duplicateDocument, openDocument, renameDocument } from '@core/files/documents'
 import {
   addFolder,
   forgetPath,
@@ -23,7 +23,10 @@ import { scanFolder } from '@core/files/scan'
 import { DEFAULT_FORMAT, FORMATS, OPENABLE_EXTENSIONS, formatFromExtension } from '@core/formats/registry'
 import { mergeSettings } from '@core/settings'
 import { registerModules } from './modules'
+import { associate, associationsAvailable, dissociate, isAssociated } from './associations'
+import { log, logDir } from './log'
 import { printHtml, printHtmlToPdf } from './print'
+import { checkForUpdates } from './updates'
 import type { JsonStore } from './store'
 import type { FileWatcher } from './watcher'
 
@@ -118,6 +121,30 @@ export function registerIpc(ctx: MainContext) {
     ctx.window()?.close()
   })
 
+  ipcMain.handle(IPC.checkUpdates, () => checkForUpdates())
+  ipcMain.handle(IPC.openReleasePage, async (_e, url: unknown) => {
+    if (typeof url === 'string' && /^https:\/\/github\.com\//.test(url)) await shell.openExternal(url)
+  })
+  ipcMain.handle(IPC.openLogs, async () => {
+    await shell.openPath(logDir())
+  })
+  ipcMain.on(IPC.logError, (_e, message: unknown, detail: unknown) => {
+    log('error', 'interfaz', String(message).slice(0, 2000), detail === undefined ? undefined : String(detail).slice(0, 8000))
+  })
+  const associationState = async () => ({ available: associationsAvailable(), associated: await isAssociated() })
+  ipcMain.handle(IPC.associations, associationState)
+  ipcMain.handle(IPC.setAssociated, (_e, value: unknown) =>
+    attempt(async () => {
+      try {
+        if (value === true) await associate()
+        else await dissociate()
+      } catch (err) {
+        throw new AstraError('unknown', 'No se ha podido cambiar la asociación de archivos.', String(err))
+      }
+      return associationState()
+    })
+  )
+
   ipcMain.handle(IPC.printHtml, (_e, html: unknown, options: PrintOptions | undefined) =>
     attempt(async () => {
       if (typeof html !== 'string') throw new AstraError('unknown', 'Documento no válido para imprimir.')
@@ -196,6 +223,29 @@ export function registerIpc(ctx: MainContext) {
       // El diálogo de Windows ya pidió confirmación si el nombre existía; aun así no se sobrescribe:
       // createDocument falla con 'exists' y la interfaz lo explica.
       const file = await createDocument(kind, res.filePath)
+      grant(file.path)
+      await updateLibrary((l) => touchRecent(l, file.path, kind))
+      return file
+    })
+  )
+
+  ipcMain.handle(IPC.filesCreateFrom, (_e, kind: DocKind, suggestedName: unknown, data: unknown) =>
+    attempt(async () => {
+      if (!(kind in NEW_NAMES)) throw new AstraError('unsupported', 'Tipo de documento desconocido.')
+      const bytes = requireBytes(data)
+      const format = FORMATS[DEFAULT_FORMAT[kind]]
+      const stem = typeof suggestedName === 'string' && suggestedName.trim() ? validateFileName(suggestedName) : NEW_NAMES[kind]
+      const suggested = await firstFreeName(app.getPath('documents'), stem, format.extension)
+      const win = ctx.window()
+      const options = {
+        title: `Crear ${format.label.toLowerCase()}`,
+        defaultPath: suggested,
+        buttonLabel: 'Crear',
+        filters: [{ name: format.label, extensions: [format.extension] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+      if (res.canceled || !res.filePath) return null
+      const file = await createDocumentFrom(kind, res.filePath, bytes)
       grant(file.path)
       await updateLibrary((l) => touchRecent(l, file.path, kind))
       return file

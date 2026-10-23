@@ -152,6 +152,18 @@ export function Toasts() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <strong>{t.title}</strong>
             {t.detail && <p>{t.detail}</p>}
+            {t.action && (
+              <button
+                className="btn"
+                style={{ marginTop: 8 }}
+                onClick={() => {
+                  t.action?.run()
+                  actions.dismissToast(t.id)
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
           </div>
           <button className="icon-btn" aria-label="Cerrar aviso" onClick={() => actions.dismissToast(t.id)}>
             <X size={14} />

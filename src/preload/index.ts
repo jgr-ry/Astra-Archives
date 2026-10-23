@@ -17,7 +17,13 @@ const api: AstraApi = {
     onCloseRequest: (cb) => subscribe(IPC.closeRequest, cb),
     forceClose: () => ipcRenderer.send(IPC.forceClose),
     printToPdf: (html, options) => ipcRenderer.invoke(IPC.printToPdf, html, options),
-    printHtml: (html, options) => ipcRenderer.invoke(IPC.printHtml, html, options)
+    printHtml: (html, options) => ipcRenderer.invoke(IPC.printHtml, html, options),
+    checkForUpdates: () => ipcRenderer.invoke(IPC.checkUpdates),
+    openReleasePage: (url) => ipcRenderer.invoke(IPC.openReleasePage, url),
+    openLogs: () => ipcRenderer.invoke(IPC.openLogs),
+    logError: (message, detail) => ipcRenderer.send(IPC.logError, message, detail),
+    associations: () => ipcRenderer.invoke(IPC.associations),
+    setAssociated: (associated) => ipcRenderer.invoke(IPC.setAssociated, associated)
   },
   invoke: (channel, ...args) => {
     if (typeof channel !== 'string' || !channel.startsWith('mod:')) {
@@ -30,6 +36,7 @@ const api: AstraApi = {
     open: (path) => ipcRenderer.invoke(IPC.filesOpen, path),
     readBytes: (path) => ipcRenderer.invoke(IPC.filesReadBytes, path),
     create: (kind) => ipcRenderer.invoke(IPC.filesCreate, kind),
+    createFrom: (kind, suggestedName, data) => ipcRenderer.invoke(IPC.filesCreateFrom, kind, suggestedName, data),
     save: (path, data, expected) => ipcRenderer.invoke(IPC.filesSave, path, data, expected),
     saveAs: (options, data) => ipcRenderer.invoke(IPC.filesSaveAs, options, data),
     saveMany: (options, files) => ipcRenderer.invoke(IPC.filesSaveMany, options, files),

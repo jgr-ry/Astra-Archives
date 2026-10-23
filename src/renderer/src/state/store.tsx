@@ -53,6 +53,7 @@ export interface Toast {
   tone: 'info' | 'error' | 'success'
   title: string
   detail?: string
+  action?: { label: string; run: () => void }
 }
 
 export type DialogState =
@@ -232,10 +233,11 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
   const toastSeq = useRef(0)
 
   return useMemo(() => {
-    const toast = (tone: Toast['tone'], title: string, detail?: string) => {
+    const toast = (tone: Toast['tone'], title: string, detail?: string, action?: Toast['action']) => {
       const id = ++toastSeq.current
-      dispatch({ type: 'toast', toast: { id, tone, title, detail } })
-      setTimeout(() => dispatch({ type: 'dismiss', id }), tone === 'error' ? 9000 : 4500)
+      dispatch({ type: 'toast', toast: { id, tone, title, detail, action } })
+      setTimeout(() => dispatch({ type: 'dismiss', id }), action ? 15000 : tone === 'error' ? 9000 : 4500)
+      if (tone === 'error') api.app.logError(title, detail)
     }
     const fail = (title: string, error: AstraErrorPayload) => toast('error', title, error.message)
 
@@ -580,6 +582,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!alive) return
       dispatch({ type: 'init', info, library, settings, recovery })
       if (recovery.length) dispatch({ type: 'dialog', dialog: { type: 'recovery' } })
+      if (settings.checkUpdates) {
+        void api.app.checkForUpdates().then((u) => {
+          if (u.status === 'available' && u.url) {
+            const url = u.url
+            actions.toast('info', `Hay una versión nueva: ${u.latest}`, `Tienes la ${u.current}.`, {
+              label: 'Descargar',
+              run: () => void api.app.openReleasePage(url)
+            })
+          }
+        })
+      }
       const pending = await api.app.takePendingOpens()
       if (pending.length) await actions.openPaths(pending)
     })()
