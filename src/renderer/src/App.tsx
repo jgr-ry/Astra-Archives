@@ -1,0 +1,114 @@
+import { useEffect } from 'react'
+import { useStore } from './state/store'
+import { Sidebar } from './components/Sidebar'
+import { TitleBar } from './components/TitleBar'
+import { RenameDialog, Toasts, TrashDialog } from './components/Dialogs'
+import { SearchPalette } from './components/SearchPalette'
+import { SettingsDialog } from './components/SettingsDialog'
+import { Home } from './views/Home'
+import { FavoritesView, FolderView, KindView, RecentsView } from './views/Library'
+import { DocumentView } from './views/DocumentView'
+
+/** Aplica tema y acento al documento, y avisa a Windows para el color de los botones de la ventana. */
+function useAppearance() {
+  const { state } = useStore()
+  const settings = state.settings
+  useEffect(() => {
+    if (!settings) return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const dark = settings.theme === 'dark' || (settings.theme === 'system' && media.matches)
+      document.documentElement.dataset['theme'] = dark ? 'dark' : 'light'
+      window.astra.app.setTitleBarTheme({ dark })
+    }
+    apply()
+    document.documentElement.style.setProperty('--accent', settings.accent)
+    // Texto blanco o negro sobre el acento según su luminosidad.
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(settings.accent.slice(i, i + 2), 16) / 255) as [number, number, number]
+    const lum = 0.2126 * r ** 2.2 + 0.7152 * g ** 2.2 + 0.0722 * b ** 2.2
+    document.documentElement.style.setProperty('--accent-fg', lum > 0.45 ? '#1d1d1f' : '#ffffff')
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [settings])
+
+  useEffect(() => {
+    if (state.info?.mica) document.documentElement.classList.add('mica')
+  }, [state.info])
+}
+
+function useShortcuts() {
+  const { state, actions } = useStore()
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      const typing = (e.target as HTMLElement)?.matches?.('input, textarea, [contenteditable="true"]')
+      if (key === 'k') {
+        e.preventDefault()
+        actions.setDialog(state.dialog?.type === 'search' ? null : { type: 'search' })
+      } else if (key === 'o') {
+        e.preventDefault()
+        void actions.openWithDialog()
+      } else if (key === ',') {
+        e.preventDefault()
+        actions.setDialog({ type: 'settings' })
+      } else if (key === 'w' && state.view.type === 'tab') {
+        e.preventDefault()
+        actions.closeTab(state.view.id)
+      } else if (key === 'tab' && !typing) {
+        e.preventDefault()
+        const order = ['home', ...state.tabs.map((t) => t.id)]
+        const cur = state.view.type === 'tab' ? state.view.id : 'home'
+        const next = order[(order.indexOf(cur) + (e.shiftKey ? -1 : 1) + order.length) % order.length]!
+        actions.setView(next === 'home' ? { type: 'home' } : { type: 'tab', id: next })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [state.view, state.tabs, state.dialog, actions])
+}
+
+function Content() {
+  const { state } = useStore()
+  const v = state.view
+  switch (v.type) {
+    case 'home':
+      return <Home />
+    case 'recents':
+      return <RecentsView />
+    case 'favorites':
+      return <FavoritesView />
+    case 'kind':
+      return <KindView kind={v.kind} />
+    case 'folder':
+      return <FolderView key={v.path} path={v.path} />
+    case 'tab': {
+      const tab = state.tabs.find((t) => t.id === v.id)
+      return tab ? <DocumentView key={tab.id} tab={tab} /> : <Home />
+    }
+  }
+}
+
+export function App() {
+  const { state } = useStore()
+  useAppearance()
+  useShortcuts()
+  if (!state.ready) return null
+  const d = state.dialog
+  return (
+    <div className="shell">
+      <Sidebar />
+      <div className="main">
+        <TitleBar />
+        <main className="content">
+          <Content />
+        </main>
+      </div>
+      {d?.type === 'trash' && <TrashDialog path={d.path} />}
+      {d?.type === 'rename' && <RenameDialog path={d.path} />}
+      {d?.type === 'settings' && <SettingsDialog />}
+      {d?.type === 'search' && <SearchPalette />}
+      <Toasts />
+    </div>
+  )
+}

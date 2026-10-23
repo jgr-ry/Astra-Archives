@@ -8,20 +8,21 @@
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
+    "postinstall": "node scripts/copy-pdfjs-assets.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dist:win": "electron-vite build && electron-builder --win --x64"
+    "dist:win": "electron-vite build && electron-builder --win --x64",
+    "test:e2e": "electron-vite build && vitest run -c vitest.e2e.config.ts"
   },
   "dependencies": {
     "docx": "^9.13.0",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^6.4.299",
     "pptxgenjs": "^4.0.1"
   },
   "devDependencies": {
@@ -33,6 +34,8 @@
     "electron-builder": "^26.15.3",
     "electron-vite": "^6.0.0",
     "lucide-react": "^1.61.0",
+    "pdfjs-dist": "^6.4.299",
+    "playwright-core": "^1.63.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
