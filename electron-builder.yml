@@ -9,6 +9,9 @@ files:
   - package.json
   - '!**/*.map'
 asarUnpack: []
+compression: maximum
+# Solo los idiomas de Chromium que necesita la interfaz (ahorra unos 45 MB).
+electronLanguages: [es, es-419, ca, en-US]
 win:
   target:
     - target: nsis
