@@ -571,7 +571,7 @@ export async function writeDocx(doc: PMNode): Promise<Uint8Array> {
     comments: comments.length ? { children: comments } : undefined,
     sections
   })
-  return new Uint8Array(await Packer.toBuffer(document))
+  return new Uint8Array(await Packer.toArrayBuffer(document))
 }
 
 function initials(name: string | undefined): string {
