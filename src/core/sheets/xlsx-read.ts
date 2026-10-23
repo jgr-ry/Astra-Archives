@@ -472,7 +472,7 @@ type XRule = {
   bottom?: boolean
   aboveAverage?: boolean
   cfvo?: { type: string; value?: number | string }[]
-  color?: XColor[]
+  color?: XColor[] | XColor
   stopIfTrue?: boolean
   priority?: number
 }
@@ -532,14 +532,15 @@ function convertCf(ref: string, rules: XRule[], color: (c: XColor) => string | u
         if (f(0) !== undefined) rule = { type: 'expression', f: f(0)!, style: cfStyle(r.style, color) }
         break
       case 'colorScale': {
-        const colors = (r.color ?? []).map((c) => color(c) ?? '#ffffff')
+        const colors = (Array.isArray(r.color) ? r.color : r.color ? [r.color] : []).map((c) => color(c) ?? '#ffffff')
         const points = (r.cfvo ?? []).map((p, i, all) => cfPoint(p, i === 0 ? 'min' : i === all.length - 1 ? 'max' : 'percentile'))
         if (colors.length >= 2 && colors.length === points.length) rule = { type: 'colorScale', colors, points }
         break
       }
       case 'dataBar': {
         const cfvo = r.cfvo ?? []
-        rule = { type: 'dataBar', color: color(r.color?.[0]) ?? '#638ec6', min: cfPoint(cfvo[0], 'min'), max: cfPoint(cfvo[1], 'max') }
+        const bar = Array.isArray(r.color) ? r.color[0] : (r.color as XColor | undefined)
+        rule = { type: 'dataBar', color: color(bar) ?? '#638ec6', min: cfPoint(cfvo[0], 'min'), max: cfPoint(cfvo[1], 'max') }
         break
       }
       case 'top10':

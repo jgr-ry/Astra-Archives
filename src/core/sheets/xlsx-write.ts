@@ -238,6 +238,33 @@ function addRelationship(rels: string | null, id: string, type: string, target: 
   return base.replace('</Relationships>', `<Relationship Id="${id}" Type="${type}" Target="${target}"/></Relationships>`)
 }
 
+/**
+ * Posición donde va <drawing> dentro de <worksheet>: antes del primer hijo directo que debe ir
+ * detrás (legacyDrawing, tableParts, extLst…). Hay <extLst> anidados dentro del formato
+ * condicional, por eso se cuenta la profundidad.
+ */
+function rootInsertPoint(xml: string): number {
+  const after = new Set(['legacyDrawing', 'legacyDrawingHF', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'])
+  const dataEnd = xml.indexOf('</sheetData>')
+  const start = dataEnd >= 0 ? dataEnd + '</sheetData>'.length : xml.indexOf('>', xml.indexOf('<worksheet')) + 1
+  const re = /<(\/?)([\w:]+)[^>]*?(\/?)>/g
+  re.lastIndex = start
+  let depth = 1
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const closing = m[1] === '/'
+    const self = m[3] === '/'
+    const name = m[2]!.slice(m[2]!.indexOf(':') + 1)
+    if (closing) {
+      depth--
+      if (depth === 0) return m.index
+      continue
+    }
+    if (depth === 1 && after.has(name)) return m.index
+    if (!self) depth++
+  }
+  return xml.lastIndexOf('</worksheet>')
+}
+
 async function sheetPaths(zip: JSZip): Promise<string[]> {
   const wbXml = await zip.file('xl/workbook.xml')!.async('string')
   const rels = await zip.file('xl/_rels/workbook.xml.rels')!.async('string')
@@ -289,8 +316,8 @@ async function injectCharts(zip: JSZip, wb: Workbook) {
     const rid = 'rIdAstraDrawing'
     zip.file(relsPath, addRelationship(sheetRels, rid, REL_DRAWING, `../drawings/drawing${drawingNo}.xml`))
     const tag = `<drawing r:id="${rid}"/>`
-    const before = /<(legacyDrawing|legacyDrawingHF|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/.exec(sheetXml)
-    let next = before ? sheetXml.slice(0, before.index) + tag + sheetXml.slice(before.index) : sheetXml.replace('</worksheet>', `${tag}</worksheet>`)
+    const at = rootInsertPoint(sheetXml)
+    let next = sheetXml.slice(0, at) + tag + sheetXml.slice(at)
     if (!/xmlns:r=/.test(next.slice(0, 600))) next = next.replace('<worksheet ', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ')
     zip.file(path, next)
   }

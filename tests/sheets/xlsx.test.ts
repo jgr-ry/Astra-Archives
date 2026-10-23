@@ -36,6 +36,7 @@ function sample(): Workbook {
   setCellRaw(sh, 9, 0, { v: 'Combinada' })
   sh.cf.push({ id: 'a', ranges: [{ r1: 1, c1: 1, r2: 3, c2: 1 }], rule: { type: 'cellIs', op: 'greaterThan', f1: '150', style: { fill: '#ffc7ce', font: { color: '#9c0006' } } } })
   sh.cf.push({ id: 'b', ranges: [{ r1: 1, c1: 2, r2: 3, c2: 2 }], rule: { type: 'colorScale', colors: ['#f8696b', '#63be7b'], points: [{ type: 'min' }, { type: 'max' }] } })
+  sh.cf.push({ id: 'd', ranges: [{ r1: 1, c1: 1, r2: 3, c2: 1 }], rule: { type: 'dataBar', color: '#63be7b', min: { type: 'min' }, max: { type: 'max' } } })
   sh.validations.push({ id: 'v', ranges: [{ r1: 1, c1: 3, r2: 1048575, c2: 3 }], type: 'list', f1: '"Sí,No"', allowBlank: true, showDropdown: true })
   sh.validations.push({ id: 'w', ranges: [{ r1: 1, c1: 4, r2: 20, c2: 4 }], type: 'whole', op: 'between', f1: '1', f2: '10', error: 'Entre 1 y 10' })
   sh.autoFilter = { rect: { r1: 0, c1: 0, r2: 3, c2: 1 }, columns: [] }
@@ -109,6 +110,7 @@ describe('XLSX: escritura y lectura', () => {
     const cell = sh.cf.find((c) => c.rule.type === 'cellIs')!
     expect(cell.rule).toMatchObject({ type: 'cellIs', op: 'greaterThan', f1: '150', style: { fill: '#ffc7ce', font: { color: '#9c0006' } } })
     expect(sh.cf.find((c) => c.rule.type === 'colorScale')?.rule).toMatchObject({ colors: ['#f8696b', '#63be7b'] })
+    expect(sh.cf.find((c) => c.rule.type === 'dataBar')?.rule).toMatchObject({ color: '#63be7b' })
     const list = sh.validations.find((v) => v.type === 'list')!
     expect(list.f1).toBe('"Sí,No"')
     expect(list.ranges).toEqual([{ r1: 1, c1: 3, r2: 1048575, c2: 3 }])
