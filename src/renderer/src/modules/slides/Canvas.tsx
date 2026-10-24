@@ -37,6 +37,8 @@ export interface CanvasProps {
   onSelect(ids: string[]): void
   onCommit(fn: (s: Slide) => Slide, opts?: { key?: string; sel?: string[] }): void
   onEdit(t: EditTarget | null): void
+  /** Ctrl Z en el texto que se edita cuando este ya no tiene nada que deshacer. */
+  onUndoOut(): void
   onEditor(e: TiptapEditor | null): void
   onPickImageFor(placeholderId: string): void
   onEditChart(id: string): void
@@ -414,6 +416,7 @@ export function Canvas(p: CanvasProps) {
           outerStyle={{ left: editEl.x, top: editEl.y, width: editEl.w, height: editEl.h, transform: editEl.rot ? `rotate(${editEl.rot}deg)` : undefined }}
           onChange={commitText}
           onExit={() => p.onEdit(null)}
+          onUndoOut={p.onUndoOut}
           onEditor={p.onEditor}
           onMeasure={onMeasure}
           caretAt={editing.caretAt}
@@ -437,6 +440,7 @@ export function Canvas(p: CanvasProps) {
             outerStyle={{ left: cellRect.x, top: cellRect.y, width: cellRect.w, minHeight: cellRect.h }}
             onChange={commitText}
             onExit={() => p.onEdit(null)}
+            onUndoOut={p.onUndoOut}
             onEditor={p.onEditor}
             onTab={nextCell}
             caretAt={editing.caretAt}

@@ -34,7 +34,7 @@ function paraFromAttrs(a: Record<string, unknown>): Paragraph {
   }
 }
 
-function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back: boolean) => boolean }, flags: () => RunProps) {
+function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back: boolean) => boolean; onUndoOut?: () => void }, flags: () => RunProps) {
   const SlideParagraph = Node.create({
     name: 'paragraph',
     priority: 1000,
@@ -106,6 +106,8 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
   })
   const Keys = Extension.create({
     name: 'slideKeys',
+    // Antes que el historial del editor (Ctrl Z sin nada que deshacer en el texto).
+    priority: 1000,
     addKeyboardShortcuts() {
       const level = (d: number) =>
         this.editor.commands.command(({ tr, state }) => {
@@ -120,6 +122,12 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
       return {
         Escape: () => {
           keys.onExit()
+          return true
+        },
+        // Sin nada que deshacer en el texto, Ctrl Z sale de la edición y deshace en la presentación.
+        'Mod-z': () => {
+          if (!keys.onUndoOut || this.editor.can().undo()) return false
+          keys.onUndoOut()
           return true
         },
         // Seleccionar todo el texto sin seleccionar los párrafos en sí: al escribir encima se
@@ -168,6 +176,8 @@ export interface TextEditorProps {
   /** Altura que necesita el texto (para los cuadros que crecen con el texto). */
   onMeasure?: (contentHeight: number) => void
   onTab?: (back: boolean) => boolean
+  /** Ctrl Z cuando el texto ya no tiene nada que deshacer. */
+  onUndoOut?: () => void
   /** Punto donde se hizo clic para colocar el cursor. */
   caretAt?: { x: number; y: number }
   /** Texto que se escribió para empezar a editar. */
@@ -197,7 +207,8 @@ export function TextEditor(p: TextEditorProps) {
     () =>
       slideExtensions(p.theme, {
         onExit: () => cb.current.onExit(),
-        onTab: p.onTab ? (back) => cb.current.onTab?.(back) ?? false : undefined
+        onTab: p.onTab ? (back) => cb.current.onTab?.(back) ?? false : undefined,
+        onUndoOut: () => cb.current.onUndoOut?.()
       }, () => cb.current.defaults),
     // El editor se crea una vez por sesión de edición.
     // eslint-disable-next-line react-hooks/exhaustive-deps

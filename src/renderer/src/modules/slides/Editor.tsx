@@ -484,8 +484,26 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   }
   const te = () => (textEditor && !textEditor.isDestroyed ? textEditor : null)
 
+  /**
+   * Deshacer mientras se escribe, cuando el editor de texto ya no tiene nada que deshacer: termina
+   * la edición y deshace en la presentación. Si en esta edición se había escrito (y el editor ya lo
+   * ha deshecho todo), el último paso guardado equivale al estado actual y se salta, para que la
+   * pulsación deshaga de verdad la acción anterior (p. ej. quitar el cuadro de texto recién
+   * insertado), como en PowerPoint.
+   */
+  const undoFromText = () => {
+    const cur = editingRef.current
+    const key = live.current.st.lastKey
+    const typed = !!cur && !!key && (key === `text:${cur.id}` || key.startsWith(`cell:${cur.id}:`))
+    // Sin el borrado automático del cuadro vacío: lo resuelve el propio deshacer.
+    editingRef.current = null
+    setEditingState(null)
+    actions.undo()
+    if (typed) actions.undo()
+  }
+
   const ops: RibbonOps = {
-    undo: () => (te() && editorFmt?.canUndo ? te()!.chain().focus().undo().run() : (setEditing(null), actions.undo())),
+    undo: () => (te() && editorFmt?.canUndo ? te()!.chain().focus().undo().run() : editingRef.current ? undoFromText() : actions.undo()),
     redo: () => (te() && editorFmt?.canRedo ? te()!.chain().focus().redo().run() : (setEditing(null), actions.redo())),
     newSlide: (l) => newSlideAt(l),
     duplicateSlide,
@@ -976,6 +994,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
               onSelect={(ids) => actions.select(ids)}
               onCommit={(fn, opts) => updateSlide(fn, opts)}
               onEdit={setEditing}
+              onUndoOut={() => undoFromText()}
               onEditor={setTextEditor}
               onPickImageFor={(id) => void pickImages(id)}
               onEditChart={(id) => setChartEdit(id)}
