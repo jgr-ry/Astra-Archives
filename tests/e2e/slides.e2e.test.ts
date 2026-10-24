@@ -490,6 +490,21 @@ describe('Presentaciones', () => {
     await until('cuadro devuelto', async () => (await els.count()) === n + 1)
   })
 
+  it('el editor de datos del gráfico entiende «1.500» y su vista previa usa el fondo del tema', async () => {
+    await page.getByRole('button', { name: 'Insertar gráfico' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Datos del gráfico' })
+    await until('diálogo del gráfico', async () => (await dialog.count()) === 1)
+    // Tema oscuro (Medianoche): la vista previa no puede ser blanca con el texto claro.
+    const bg = await dialog.getByLabel('Vista previa').evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { backgroundColor: string } }).getComputedStyle(el).backgroundColor)
+    expect(bg).not.toBe('rgb(255, 255, 255)')
+    await dialog.getByRole('textbox', { name: 'Valor de Serie 1 en Categoría 1' }).fill('1.500')
+    await dialog.getByRole('checkbox', { name: 'Valores' }).check()
+    await dialog.getByRole('button', { name: 'Aplicar' }).click()
+    await until('diálogo cerrado', async () => (await dialog.count()) === 0)
+    await hasText(canvas().locator('svg', { hasText: '1.500' }), '1.500')
+    await page.keyboard.press('Delete')
+  })
+
   it('pegar una diapositiva 16:9 en una presentación 4:3 la ajusta al tamaño', async () => {
     await thumbs().first().click()
     await view(page).locator('.sx-thumbs-list').focus()

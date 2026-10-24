@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SIZE_16_9, SIZE_4_3, bodyText, emptyPresentation, para, type Paragraph, type ShapeElement, type TableElement } from '@core/slides/model'
 import { THEMES, newSlide } from '@core/slides/themes'
-import { applyLayout, copyElements, deleteCol, deleteRow, formatElementParagraphs, formatElementText, insertCol, insertRow, newShape, newTable, newTextBox, rescaleSlide, scaleTable, unmergeAll } from '@core/slides/edit'
+import { applyLayout, copyElements, deleteCol, deleteRow, formatElementParagraphs, formatElementText, insertCol, insertRow, newShape, newTable, newTextBox, parseChartNumber, rescaleSlide, scaleTable, unmergeAll } from '@core/slides/edit'
 import { docToParagraphs, paragraphsToDoc } from '@core/slides/richtext'
 
 describe('Edición: formato de elementos completos', () => {
@@ -172,5 +172,22 @@ describe('Texto enriquecido: modelo ↔ editor', () => {
       ]
     })
     expect(back[0]!.runs).toEqual([{ text: 'ab', bold: true }, { text: 'c' }])
+  })
+})
+
+describe('Edición: datos de gráficos', () => {
+  it('entiende los números escritos en formato español', () => {
+    // Regresión: «1.500» se leía como 1,5 en lugar de mil quinientos.
+    expect(parseChartNumber('1.500')).toBe(1500)
+    expect(parseChartNumber('1.234.567')).toBe(1234567)
+    expect(parseChartNumber('1.234,5')).toBe(1234.5)
+    expect(parseChartNumber('2,5')).toBe(2.5)
+    expect(parseChartNumber('-1.500')).toBe(-1500)
+    expect(parseChartNumber(' 12 500 ')).toBe(12500)
+    // Un punto que no agrupa miles es decimal.
+    expect(parseChartNumber('2.5')).toBe(2.5)
+    expect(parseChartNumber('0.25')).toBe(0.25)
+    expect(parseChartNumber('')).toBe(0)
+    expect(parseChartNumber('abc')).toBeNaN()
   })
 })

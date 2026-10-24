@@ -112,6 +112,19 @@ export function newChart(x: number, y: number, w: number, h: number): ChartEleme
   }
 }
 
+/**
+ * Número escrito en el editor de datos de un gráfico, en formato español o con punto decimal:
+ * «1.234,5», «1234,5», «1.500» (mil quinientos: el punto agrupa miles si separa grupos de tres
+ * cifras) o «2.5». Vacío es 0; si no es un número, NaN.
+ */
+export function parseChartNumber(v: string): number {
+  const t = v.trim().replace(/[\s\u00a0\u202f]/g, '')
+  if (!t) return 0
+  if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'))
+  if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''))
+  return Number(t)
+}
+
 /** Coloca una caja centrada en la diapositiva. */
 export function centered(pres: Presentation, w: number, h: number): { x: number; y: number } {
   return { x: Math.round((slideWidth(pres) - w) / 2), y: Math.round((slideHeight(pres) - h) / 2) }

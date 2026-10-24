@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import type { ChartElement, ChartType, Theme } from '@core/slides/model'
+import { cssColor, type ChartElement, type ChartType, type Theme } from '@core/slides/model'
 import { chartSvg } from '@core/slides/render'
+import { parseChartNumber } from '@core/slides/edit'
 import { Modal } from '../../components/Dialogs'
 
 const TYPES: { value: ChartType; label: string }[] = [
@@ -11,12 +12,7 @@ const TYPES: { value: ChartType; label: string }[] = [
   { value: 'pie', label: 'Circular' }
 ]
 
-/** «1.234,5» o «1234.5» → número (NaN si no lo es). */
-function toNumber(v: string): number {
-  const t = v.trim().replace(/\s/g, '')
-  if (!t) return 0
-  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
-}
+const toNumber = parseChartNumber
 
 /** Datos y opciones de un gráfico (tabla editable con vista previa). */
 export function ChartDialog({ chart, theme, onApply, onClose }: { chart: ChartElement; theme: Theme; onApply: (c: ChartElement) => void; onClose: () => void }) {
@@ -128,7 +124,8 @@ export function ChartDialog({ chart, theme, onApply, onClose }: { chart: ChartEl
             {type === 'pie' && series.length > 1 && <p className="sx-note">El gráfico circular solo muestra la primera serie.</p>}
             {invalid && <p className="sx-note sx-note-error">Hay valores que no son números; se guardarán como 0.</p>}
           </div>
-          <div className="sx-chart-preview" aria-label="Vista previa" dangerouslySetInnerHTML={{ __html: preview }} />
+          {/* Con el fondo del tema, como en la diapositiva (con un tema oscuro el texto es claro). */}
+          <div className="sx-chart-preview" aria-label="Vista previa" style={{ background: cssColor('bg1', theme) }} dangerouslySetInnerHTML={{ __html: preview }} />
         </div>
         <div className="dialog-actions">
           <button className="btn" onClick={onClose}>
