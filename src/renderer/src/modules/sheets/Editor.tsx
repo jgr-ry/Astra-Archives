@@ -1159,9 +1159,9 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
       <div className="sb" role="status" aria-label="Estado de la hoja">
         {stats.nums > 1 ? (
           <>
-            <span>Promedio: {(stats.sum / stats.nums).toLocaleString('es-ES', { maximumFractionDigits: 10 })}</span>
+            <span>Promedio: {(stats.sum / stats.nums).toLocaleString('es-ES', { maximumFractionDigits: 10, useGrouping: 'always' })}</span>
             <span>Recuento: {stats.count.toLocaleString('es-ES')}</span>
-            <span data-testid="ss-sum">Suma: {stats.sum.toLocaleString('es-ES', { maximumFractionDigits: 10 })}</span>
+            <span data-testid="ss-sum">Suma: {stats.sum.toLocaleString('es-ES', { maximumFractionDigits: 10, useGrouping: 'always' })}</span>
           </>
         ) : stats.count > 1 ? (
           <span>Recuento: {stats.count.toLocaleString('es-ES')}</span>

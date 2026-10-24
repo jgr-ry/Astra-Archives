@@ -120,6 +120,25 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     expect(getCell(sh, 6, 1)?.v).toBe(30.25)
   })
 
+  it('ajustar texto hace crecer la fila automáticamente', async () => {
+    const editorTop = async (ref: string) => {
+      await go(ref)
+      await page.keyboard.press('F2')
+      const el = view(page).locator('.sg-input.is-editing')
+      await el.waitFor()
+      const top = await el.evaluate((n) => (n as unknown as { offsetTop: number }).offsetTop)
+      await page.keyboard.press('Escape')
+      return top
+    }
+    const before = await editorTop('F4')
+    await go('F3')
+    await page.keyboard.type('Un texto bastante largo que no cabe en una sola línea de la celda')
+    await page.keyboard.press('Enter')
+    await go('F3')
+    await view(page).getByRole('button', { name: 'Ajustar texto' }).click()
+    await until('la fila 3 crece', async () => (await editorTop('F4')) > before + 15)
+  })
+
   it('un libro grande se abre y se recorre sin bloquear la interfaz', async () => {
     const big = path.join(session.docs, 'Grande.xlsx')
     const wb = newWorkbook()

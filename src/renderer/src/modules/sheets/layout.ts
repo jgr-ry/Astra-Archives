@@ -65,8 +65,10 @@ export class Axis {
   }
 }
 
-export function rowAxis(sh: Sheet): Axis {
-  const sizes = new Map(sh.rowHeights)
+/** `auto`: altos calculados para las filas sin alto propio (letra grande, texto ajustado). */
+export function rowAxis(sh: Sheet, auto?: Map<number, number>): Axis {
+  const sizes = new Map(auto)
+  for (const [r, h] of sh.rowHeights) sizes.set(r, h)
   for (const r of sh.hiddenRows) sizes.set(r, 0)
   for (const r of sh.filteredRows) sizes.set(r, 0)
   return new Axis(MAX_ROWS, sh.defaultRowHeight, sizes)

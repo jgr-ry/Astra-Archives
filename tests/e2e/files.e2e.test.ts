@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from 'playwright-core'
-import { answerSaveDialog, createSession, hasCount, hasText, openFile, quit, samplePdf, view } from './helpers'
+import { answerOpenDialog, answerSaveDialog, createSession, hasCount, hasText, openFile, quit, samplePdf, view } from './helpers'
 
 /**
  * Infraestructura común de los editores: guardar, conflictos, exportar a PDF,
@@ -114,5 +114,32 @@ describe('Guardado, exportación y recuperación', () => {
     })
     await hasText(page.locator('.toast'), 'Solo se pueden abrir archivos')
     await hasCount(page.locator('.tab:not(.tab-home)'), 0)
+  })
+
+  it('con muchas pestañas se desplazan, muestran la lista y se cierran desde su menú', async () => {
+    const files: string[] = []
+    for (let i = 1; i <= 14; i++) {
+      const f = path.join(session.docs, `Anexo ${i}.pdf`)
+      await samplePdf(f, 1)
+      files.push(f)
+    }
+    await answerOpenDialog(app, files)
+    await page.keyboard.press('Control+o')
+    await hasCount(page.locator('.tab:not(.tab-home)'), 14)
+    // Las pestañas no se encogen hasta quedarse sin nombre: aparece la lista de todas.
+    const w = await page.locator('.tab:not(.tab-home)').first().evaluate((n) => (n as unknown as { offsetWidth: number }).offsetWidth)
+    expect(w).toBeGreaterThanOrEqual(112)
+    await page.getByRole('button', { name: 'Todas las pestañas' }).click()
+    await page.getByRole('menuitem', { name: 'Anexo 2.pdf' }).click()
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Anexo 2.pdf")')
+    // La pestaña activa queda a la vista.
+    const box = await page.locator('.tab[aria-selected="true"]').boundingBox()
+    const bar = await page.locator('.tabs').boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(bar!.x - 1)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(bar!.x + bar!.width + 1)
+    await page.locator('.tab', { hasText: 'Anexo 2.pdf' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Cerrar las demás' }).click()
+    await hasCount(page.locator('.tab:not(.tab-home)'), 1)
+    await hasCount(page.getByRole('button', { name: 'Todas las pestañas' }), 0)
   })
 })

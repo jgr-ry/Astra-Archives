@@ -6,7 +6,7 @@ import type { Chart, Sheet, Workbook } from '@core/sheets/model'
  */
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
+const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })
 const fmt = (n: number) => {
   const a = Math.abs(n)
   if (a >= 1e9) return `${nf.format(n / 1e9)} mil M`

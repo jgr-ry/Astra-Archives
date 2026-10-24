@@ -257,6 +257,8 @@ export function ToolSelect<T extends string>({
       onChange={(e) => onChange(e.target.value as T)}
     >
       {value === '' && <option value="">—</option>}
+      {/* Un valor del archivo que no está en la lista (tamaño 22, una fuente poco común) se muestra tal cual. */}
+      {value !== '' && !options.some((o) => o.value === value) && <option value={value}>{value}</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value} style={o.style}>
           {o.label}

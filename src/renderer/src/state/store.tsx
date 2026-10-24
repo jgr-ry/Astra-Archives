@@ -521,6 +521,13 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         closeTabNow(id)
       },
 
+      /** Cierra varias pestañas; las que tienen cambios sin guardar se preguntan juntas. */
+      closeTabs(ids: string[]) {
+        const dirty = ids.filter((id) => tabById(id)?.dirty)
+        for (const id of ids) if (!dirty.includes(id)) closeTabNow(id)
+        if (dirty.length) dispatch({ type: 'dialog', dialog: { type: 'unsaved', tabIds: dirty, closingWindow: false } })
+      },
+
       async rename(path: string, newName: string): Promise<string | null> {
         const res = await api.files.rename(path, newName)
         if (!res.ok) return res.error.message

@@ -401,7 +401,9 @@ function niceStep(range: number): number {
   return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p
 }
 
-const fmtNum = (v: number) => (Math.abs(v) >= 1000 ? v.toLocaleString('es-ES') : String(Math.round(v * 100) / 100).replace('.', ','))
+// «always»: en español Intl no agrupa los números de cuatro cifras (2500), y Office sí (2.500).
+const numFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })
+const fmtNum = (v: number) => numFmt.format(v)
 
 /** Gráfico como SVG (barras, columnas, líneas o circular). */
 export function chartSvg(el: ChartElement, theme: Theme): string {

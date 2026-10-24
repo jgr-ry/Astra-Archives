@@ -75,7 +75,7 @@ export function Menu({
           <hr key={`s${i}`} />
         ) : (
           <button
-            key={item.label}
+            key={`${i}:${item.label}`}
             role="menuitem"
             className={item.danger ? 'danger' : undefined}
             onClick={() => {

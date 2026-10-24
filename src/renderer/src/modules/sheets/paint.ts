@@ -205,7 +205,7 @@ function drawBorder(ctx: CanvasRenderingContext2D, b: BorderSide, x1: number, y1
 }
 
 /** Texto en varias líneas para «ajustar texto». */
-function wrapLines(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+export function wrapLines(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, text: string, width: number): string[] {
   const out: string[] = []
   for (const para of text.split('\n')) {
     const words = para.split(/(\s+)/)

@@ -5,6 +5,7 @@ import { SheetFormatter, validationAt } from '@core/sheets/cf'
 import { getCell, usedRect, type Chart, type Sheet } from '@core/sheets/model'
 import { expandToMerges } from '@core/sheets/ops'
 import { Axis, COL_HEADER_H, colAxis, rowAxis, rowHeaderWidth } from './layout'
+import { autoRowHeights } from './autoheight'
 import { FONT_STACK, cellX, cellY, filterButtons, paint, rectBox, theme, type PaintInput } from './paint'
 import { chartSvg } from './chartSvg'
 import type { EditState, Move, Popup, Selection } from './types'
@@ -80,7 +81,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(p, ref) {
   if (!fmtRef.current || (fmtRef.current as unknown as { book: Book }).book !== book) fmtRef.current = new SheetFormatter(book)
 
   // Ejes (se rehacen al cambiar la hoja o la versión del libro).
-  const axes = useMemo(() => ({ rows: rowAxis(sh), cols: colAxis(sh) }), [sh, p.version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const axes = useMemo(() => {
+    const cols = colAxis(sh)
+    return { rows: rowAxis(sh, autoRowHeights(sh, cols)), cols }
+  }, [sh, p.version]) // eslint-disable-line react-hooks/exhaustive-deps
   const { rows, cols } = axes
   const used = useMemo(() => usedRect(sh), [sh, p.version]) // eslint-disable-line react-hooks/exhaustive-deps
   const hdrW = Math.round(rowHeaderWidth(Math.max(extent.r, (used?.r2 ?? 0) + 1)) * Math.max(0.85, Math.min(zoom, 1.4)))
