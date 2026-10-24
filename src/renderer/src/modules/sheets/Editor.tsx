@@ -3,6 +3,7 @@ import { AlertTriangle, X } from 'lucide-react'
 import type { EditorProps } from '../types'
 import { MAX_COLS, MAX_ROWS, colToName, parseRect, rectToA1, type Rect } from '@core/sheets/address'
 import { Book } from '@core/sheets/book'
+import { Engine } from '@core/sheets/engine'
 import { listOptions, passesValidation, validationAt } from '@core/sheets/cf'
 import type { CsvDialect } from '@core/sheets/csv'
 import { editText, formatValue } from '@core/sheets/format'
@@ -20,6 +21,7 @@ import { FilterMenu } from './FilterMenu'
 import { FindBar } from './FindBar'
 import { SheetDialogs, type DialogState } from './dialogs'
 import { printableWorkbook } from './print'
+import { FONT_STACK } from './paint'
 import { REF_COLORS, canPickRef, currentCall, findRefs, refText, suggestFunctions, toggleAbsolute, typingFunction } from './formulaText'
 import { FN_HINTS } from './fnHints'
 import type { EditState, Move, Popup, Selection } from './types'
@@ -301,7 +303,35 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     setSel({ active: { r, c }, ranges: [ops.expandToMerges(sh, cellRect(r, c))] })
   }
 
-  function commit(move: Move, opts: { ctrl: boolean }) {
+  /**
+   * Como Excel: tras escribir una fila con Tab, Intro baja a la columna donde se empezó (no a la
+   * de la última celda). `tabRun` recuerda esa columna y dónde debe estar la celda activa.
+   */
+  const tabRun = useRef<{ startC: number; at: { r: number; c: number } } | null>(null)
+  const moveAfter = (move: Move, key?: 'enter' | 'tab') => {
+    const s = selRef.current
+    const one = s.ranges.length === 1 && (() => {
+      const m = ops.expandToMerges(sh, cellRect(s.active.r, s.active.c))
+      const r = s.ranges[0]!
+      return r.r1 === m.r1 && r.c1 === m.c1 && r.r2 === m.r2 && r.c2 === m.c2
+    })()
+    const run0 = tabRun.current
+    const onRun = !!run0 && run0.at.r === s.active.r && run0.at.c === s.active.c
+    tabRun.current = null
+    if (one && key === 'tab' && move === 'right') {
+      const startC = onRun ? run0!.startC : s.active.c
+      moveActive('right')
+      tabRun.current = { startC, at: { ...selRef.current.active } }
+      return
+    }
+    moveActive(move)
+    if (one && key === 'enter' && move === 'down' && onRun) {
+      const r = selRef.current.active.r
+      setSel({ active: { r, c: run0!.startC }, ranges: [ops.expandToMerges(sh, cellRect(r, run0!.startC))] })
+    }
+  }
+
+  function commit(move: Move, opts: { ctrl: boolean; key?: 'enter' | 'tab' }) {
     const e = editingRef.current
     if (!e) return
     const target = sheetById(wb, sid)
@@ -315,6 +345,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     } else {
       ok = run('Escribir', (tx) => {
         ops.setInput(tx, sid, e.r, e.c, e.text)
+        widenToFit(tx, e.r, e.c)
         return true
       }) === true
     }
@@ -334,8 +365,41 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
       }
     }
     setEditing(null)
-    if (!opts.ctrl) moveActive(move)
+    if (!opts.ctrl) moveAfter(move, opts.key)
     focusGrid()
+  }
+
+  /**
+   * Como Excel: al escribir una fecha, un importe u otro número con formato que no cabe en una
+   * columna de ancho estándar, la columna se ensancha (en vez de mostrar «########»).
+   */
+  const widened = useRef(new Map<number, Set<number>>())
+  const widenToFit = (tx: Parameters<Parameters<Book['edit']>[1]>[0], r: number, c: number) => {
+    const target = tx.sheet(sid)
+    // Solo columnas de ancho estándar o que ya se ensancharon así (no las que ajustó el usuario).
+    const auto = widened.current.get(sid)
+    if ((target.colWidths.has(c) && !auto?.has(c)) || target.hiddenCols.has(c) || ops.expandToMerges(target, cellRect(r, c)).c2 !== c) return
+    const cell = getCell(target, r, c)
+    const fmt = cell?.s?.fmt
+    if (!cell || !fmt || fmt === 'General' || fmt.trim() === '@' || cell.s?.wrap) return
+    let v = cell.v
+    if (cell.f !== undefined) {
+      const node = Engine.parseCell(cell)
+      if (!node || cell.unk) return
+      v = book.engine.evalFormula(node, sid, r, c)
+    }
+    if (typeof v !== 'number') return
+    const shown = formatValue(v, fmt)
+    if (shown.fillAt !== undefined) return
+    const ctx = document.createElement('canvas').getContext('2d')
+    if (!ctx) return
+    const st = cell.s
+    ctx.font = `${st?.font?.i ? 'italic ' : ''}${st?.font?.b ? '700 ' : ''}${((st?.font?.size ?? 11) * 4) / 3}px ${FONT_STACK(st?.font?.name)}`
+    const need = Math.ceil(ctx.measureText(shown.text).width + 3 * 2 + (st?.indent ?? 0) * 9 + 2)
+    if (need <= (target.colWidths.get(c) ?? target.defaultColWidth)) return
+    ops.setColWidths(tx, sid, [c], Math.min(need, 400))
+    if (!auto) widened.current.set(sid, new Set([c]))
+    else auto.add(c)
   }
 
   const cancel = () => {
@@ -349,7 +413,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     if (!e) return false
     return !!e.pick || canPickRef(e.text, e.caret)
   }
-  const pickRef = (rect: Rect, sheetName: string) => {
+  const pickRef = (rect: Rect, sheetName: string, keys?: { anchor: { r: number; c: number }; cursor: { r: number; c: number } }) => {
     setEditing((e) => {
       if (!e) return e
       const editSheet = sheetById(wb, sid)?.name
@@ -360,8 +424,40 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
       const start = e.pick?.start ?? e.caret
       const end = e.pick?.end ?? e.caret
       const next = e.text.slice(0, start) + text + e.text.slice(end)
-      return { ...e, text: next, caret: start + text.length, caretSeq: Date.now(), pick: { start, end: start + text.length }, mode: 'edit' }
+      // El modo no cambia: tras elegir, las flechas siguen moviendo la referencia (como Excel).
+      return { ...e, text: next, caret: start + text.length, caretSeq: Date.now(), pick: { start, end: start + text.length, ...(keys ?? { anchor: { r: rect.r1, c: rect.c1 }, cursor: { r: Math.min(rect.r2, MAX_ROWS - 1), c: Math.min(rect.c2, MAX_COLS - 1) } }) } }
     })
+  }
+
+  /**
+   * Señalar con las flechas (modo «Señalar» de Excel): tras «=», «(», «;» o un operador, las
+   * flechas eligen la celda vecina de la que se edita en vez de confirmar; Mayús amplía el rango
+   * y Ctrl salta al borde de los datos. Devuelve false si la tecla no es para señalar.
+   */
+  const pickByKey = (ev: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    const e = editingRef.current
+    const dir: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
+    const d = dir[ev.key]
+    if (!e || !d || e.source !== 'cell' || ev.altKey) return false
+    if (!(e.mode === 'enter' || e.pick) || !canPick()) return false
+    ev.preventDefault()
+    const [dr, dc] = d
+    const from = e.pick?.cursor ?? { r: e.r, c: e.c }
+    const step = (p: { r: number; c: number }) => {
+      if (ev.ctrlKey || ev.metaKey) return dataEdge(p.r, p.c, dr, dc)
+      let r = p.r + dr
+      let c = p.c + dc
+      while (r > 0 && r < MAX_ROWS - 1 && dr && (sh.hiddenRows.has(r) || sh.filteredRows.has(r))) r += dr
+      while (c > 0 && c < MAX_COLS - 1 && dc && sh.hiddenCols.has(c)) c += dc
+      return { r: Math.max(0, Math.min(MAX_ROWS - 1, r)), c: Math.max(0, Math.min(MAX_COLS - 1, c)) }
+    }
+    // Sin referencia elegida, la primera flecha parte de la celda que se edita.
+    const cursor = step(from)
+    const anchor = ev.shiftKey && e.pick?.anchor ? e.pick.anchor : ev.shiftKey && !e.pick ? { r: e.r, c: e.c } : cursor
+    const rect = ops.expandToMerges(sh, { r1: Math.min(anchor.r, cursor.r), c1: Math.min(anchor.c, cursor.c), r2: Math.max(anchor.r, cursor.r), c2: Math.max(anchor.c, cursor.c) })
+    pickRef(rect, sh.name, { anchor, cursor })
+    grid.current?.scrollTo(cursor.r, cursor.c)
+    return true
   }
 
   // Autocompletar funciones y ayuda de argumentos.
@@ -400,6 +496,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
         return true
       }
     }
+    if (pickByKey(ev)) return true
     if (ev.key === 'F4') {
       ev.preventDefault()
       const t = toggleAbsolute(e.text, ev.currentTarget.selectionStart)
@@ -491,7 +588,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     }
     if (k === 'Enter' || k === 'Tab') {
       e.preventDefault()
-      moveActive(k === 'Enter' ? (e.shiftKey ? 'up' : 'down') : e.shiftKey ? 'left' : 'right')
+      moveAfter(k === 'Enter' ? (e.shiftKey ? 'up' : 'down') : e.shiftKey ? 'left' : 'right', k === 'Enter' ? 'enter' : 'tab')
       return true
     }
     if (k === 'Home') {
@@ -812,8 +909,11 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     }
   }
 
-  const resize = (axis: 'row' | 'col', indices: number[], px: number | null) =>
-    run(axis === 'col' ? 'Ancho de columna' : 'Alto de fila', (tx) => (axis === 'col' ? ops.setColWidths(tx, sid, indices, px) : ops.setRowHeights(tx, sid, indices, px)))
+  const resize = (axis: 'row' | 'col', indices: number[], px: number | null) => {
+    // Un ancho elegido a mano ya no se ensancha solo al escribir.
+    if (axis === 'col') for (const c of indices) widened.current.get(sid)?.delete(c)
+    return run(axis === 'col' ? 'Ancho de columna' : 'Alto de fila', (tx) => (axis === 'col' ? ops.setColWidths(tx, sid, indices, px) : ops.setRowHeights(tx, sid, indices, px)))
+  }
 
   const autofit = (axis: 'row' | 'col', indices: number[]) => {
     const ctx = document.createElement('canvas').getContext('2d')!
@@ -1090,7 +1190,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
         valueHint={activeValue !== undefined && activeValue !== null && isError(activeValue) ? 'Error' : null}
         onStart={(text, caret) => setEditing({ r: sel.active.r, c: sel.active.c, text, mode: 'edit', source: 'bar', caret, caretSeq: Date.now(), pick: null })}
         onChange={(text, caret) => editChange(text, caret)}
-        onCommit={(move, ctrl) => commit(move, { ctrl })}
+        onCommit={(move, ctrl, key) => commit(move, { ctrl, key })}
         onCancel={cancel}
         onKey={onEditKey}
         popup={editing?.source === 'bar' ? popup : null}

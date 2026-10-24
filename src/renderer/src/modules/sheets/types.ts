@@ -16,8 +16,11 @@ export interface EditState {
   caret: number
   /** Cambia cuando el controlador quiere colocar el cursor (tras insertar una referencia). */
   caretSeq: number
-  /** Tramo del texto que ocupa la referencia que se está eligiendo con el ratón. */
-  pick: { start: number; end: number } | null
+  /**
+   * Referencia que se está eligiendo con el ratón o con las flechas: tramo del texto que ocupa y,
+   * si se eligió con las flechas, la celda fija y la que se mueve (para seguir moviéndola).
+   */
+  pick: { start: number; end: number; anchor?: { r: number; c: number }; cursor?: { r: number; c: number } } | null
 }
 
 export type Move = 'down' | 'up' | 'right' | 'left' | 'none'

@@ -13,7 +13,7 @@ export function FormulaBar(p: {
   valueHint: string | null
   onStart(text: string, caret: number): void
   onChange(text: string, caret: number): void
-  onCommit(move: Move, ctrl: boolean): void
+  onCommit(move: Move, ctrl: boolean, key?: 'enter' | 'tab'): void
   onCancel(): void
   onKey(e: React.KeyboardEvent<HTMLTextAreaElement>): boolean
   popup: Popup | null
@@ -109,7 +109,7 @@ export function FormulaBar(p: {
             if (p.onKey(e)) return
             if (e.key === 'Enter' && !e.altKey) {
               e.preventDefault()
-              p.onCommit(e.shiftKey ? 'up' : 'down', e.ctrlKey)
+              p.onCommit(e.shiftKey ? 'up' : 'down', e.ctrlKey, 'enter')
             } else if (e.key === 'Enter' && e.altKey) {
               e.preventDefault()
               const el = e.currentTarget
@@ -118,7 +118,7 @@ export function FormulaBar(p: {
               requestAnimationFrame(() => el.setSelectionRange(s + 1, s + 1))
             } else if (e.key === 'Tab') {
               e.preventDefault()
-              p.onCommit(e.shiftKey ? 'left' : 'right', false)
+              p.onCommit(e.shiftKey ? 'left' : 'right', false, 'tab')
             } else if (e.key === 'Escape') {
               e.preventDefault()
               p.onCancel()

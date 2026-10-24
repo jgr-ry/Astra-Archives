@@ -131,3 +131,28 @@ describe('filtro personalizado con números y fechas en español', () => {
     expect([...t.sh().filteredRows]).toEqual([2])
   })
 })
+
+describe('una fórmula recién escrita toma el formato que le daría Excel', () => {
+  const fmt = (t: ReturnType<typeof setup>, ref: string) => {
+    const p = parseA1(ref)!
+    return getCell(t.sh(), p.row, p.col)?.s?.fmt
+  }
+  it('HOY(), AHORA(), FECHA(), FECHA.MES() y NSHORA() se ven como fecha u hora', () => {
+    const t = setup({ A1: '=HOY()', A2: '=AHORA()', A3: '=FECHA(2026;3;5)', A4: '=FECHA.MES(A3;1)', A5: '=NSHORA(9;30;0)', A6: '=FIN.MES(A3;0)' })
+    expect(['A1', 'A2', 'A3', 'A4', 'A5', 'A6'].map((r) => fmt(t, r))).toEqual(['dd/mm/yyyy', 'dd/mm/yyyy h:mm', 'dd/mm/yyyy', 'dd/mm/yyyy', 'h:mm', 'dd/mm/yyyy'])
+  })
+  it('una operación o una suma hereda el formato de la primera celda con formato', () => {
+    const t = setup({ A1: '15/03/2026', B1: '12,50 €', B2: '3', C1: '25%', D1: '=A1+30', D2: '=SUMA(B1:B2)', D3: '=B2*B1', D4: '=C1*2', D5: '=SUMAR.SI(B2:B2;">0";B1:B1)' })
+    expect(['D1', 'D2', 'D3', 'D4', 'D5'].map((r) => fmt(t, r))).toEqual(['dd/mm/yyyy', '#,##0.00 "€"', '#,##0.00 "€"', '0%', '#,##0.00 "€"'])
+  })
+  it('las funciones que no conservan las unidades no heredan nada', () => {
+    const t = setup({ A1: '15/03/2026', B1: '=AÑO(A1)', B2: '=CONTAR(A1)', B3: '=TEXTO(A1;"dd")', B4: '=A1>0', B5: '=DIAS(A1;A1)' })
+    expect(['B1', 'B2', 'B3', 'B4', 'B5'].map((r) => fmt(t, r))).toEqual([undefined, undefined, undefined, undefined, undefined])
+  })
+  it('no cambia el formato que ya tenía la celda', () => {
+    const t = setup({ A1: '15/03/2026' })
+    t.book.edit('Formato', (tx) => ops.styleRange(tx, t.sid, [{ r1: 0, c1: 1, r2: 0, c2: 1 }], { fmt: '0.00' }))
+    t.put('B1', '=A1+1')
+    expect(fmt(t, 'B1')).toBe('0.00')
+  })
+})
