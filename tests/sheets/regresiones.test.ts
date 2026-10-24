@@ -222,6 +222,18 @@ describe('CSV', () => {
   })
 })
 
+describe('validación de datos', () => {
+  it('un valor rechazado no vuelve con Rehacer', () => {
+    const t = setup({ A1: 'Sí' })
+    t.put('A1', 'Quizá')
+    t.book.rollback()
+    expect(t.v('A1')).toBe('Sí')
+    expect(t.book.canRedo()).toBe(false)
+    expect(t.book.redo()).toBe(null)
+    expect(t.v('A1')).toBe('Sí')
+  })
+})
+
 describe('controlador de relleno', () => {
   it('conserva los ceros a la izquierda de «Producto 001»', () => {
     const t = setup({ A1: 'Producto 001', B1: 'Pedido 09', C1: 'T1' })

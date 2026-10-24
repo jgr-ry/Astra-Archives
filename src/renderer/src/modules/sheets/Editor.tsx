@@ -357,7 +357,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
       if (!passesValidation(book, sh, v, e.r, e.c, value)) {
         const msg = v.error || 'El valor no coincide con las restricciones de validación de datos definidas para esta celda.'
         if ((v.errorStyle ?? 'stop') === 'stop') {
-          book.undo()
+          book.rollback()
           services.toast('error', v.errorTitle || 'Valor no válido', msg)
           return
         }

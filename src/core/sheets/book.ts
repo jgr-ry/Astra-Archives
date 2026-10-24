@@ -258,6 +258,16 @@ export class Book {
     return { ui: e.ui?.before }
   }
 
+  /**
+   * Deshace el último cambio sin dejarlo para rehacer (un valor que rechaza la validación de
+   * datos no debe volver con Ctrl Y).
+   */
+  rollback() {
+    if (!this.undoStack.length) return
+    this.undo()
+    this.redoStack.pop()
+  }
+
   redo(): { ui: unknown } | null {
     const e = this.redoStack.pop()
     if (!e) return null
