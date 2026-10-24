@@ -29,7 +29,8 @@
   datos, escalas de color, fórmulas), nombres definidos, buscar y reemplazar en la hoja o el libro.
 - **Filas y columnas**: insertar y eliminar (ajustando todas las fórmulas del libro, con `#¡REF!`
   si se borra lo referenciado), insertar/eliminar celdas desplazando, ocultar, ancho y alto,
-  autoajustar con doble clic, inmovilizar paneles.
+  autoajustar con doble clic, inmovilizar paneles. Las filas sin alto propio crecen solas con la
+  letra grande y el texto ajustado, como en Excel.
 - **Copiar y pegar** con el portapapeles del sistema (texto y HTML para otras aplicaciones;
   fórmulas y formato dentro de Astra), cortar y pegar moviendo referencias, pegado especial
   (valores, fórmulas, formato, transponer, anchos), controlador de relleno con series (números,

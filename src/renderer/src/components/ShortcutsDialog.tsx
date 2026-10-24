@@ -67,6 +67,29 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['Mayús F11', 'Nueva hoja'],
       ['Supr', 'Borrar el contenido']
     ]
+  },
+  {
+    title: 'Presentaciones',
+    items: [
+      ['F5 / Mayús F5', 'Presentar desde el principio / desde la diapositiva actual'],
+      ['Alt F5', 'Vista del moderador'],
+      ['Ctrl M', 'Nueva diapositiva'],
+      ['Ctrl D', 'Duplicar los elementos (o la diapositiva)'],
+      ['Ctrl G / Ctrl Mayús G', 'Agrupar / desagrupar'],
+      ['Ctrl Mayús > / <', 'Aumentar / reducir la letra'],
+      ['Flechas', 'Mover 1 pt (con Mayús, 10 pt); sin selección, cambiar de diapositiva'],
+      ['Intro o F2', 'Editar el texto del elemento elegido'],
+      ['Supr', 'Eliminar los elementos (o la diapositiva desde las miniaturas)']
+    ]
+  },
+  {
+    title: 'PDF',
+    items: [
+      ['Ctrl + / Ctrl − / Ctrl 0', 'Acercar / alejar / ajustar al ancho'],
+      ['Esc', 'Volver a la herramienta de selección'],
+      ['Supr', 'Eliminar la anotación elegida'],
+      ['Doble clic en el organizador', 'Ir a la página']
+    ]
   }
 ]
 
