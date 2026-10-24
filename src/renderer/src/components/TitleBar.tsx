@@ -41,6 +41,7 @@ export function TitleBar() {
     if (others.length) items.push({ label: 'Cerrar las demás', onSelect: () => actions.closeTabs(others) })
     if (right.length) items.push({ label: 'Cerrar las de la derecha', onSelect: () => actions.closeTabs(right) })
     items.push({ label: 'Cerrar todas', onSelect: () => actions.closeTabs(state.tabs.map((t) => t.id)) })
+    if (actions.canReopen()) items.push({ label: 'Reabrir la pestaña cerrada', onSelect: () => void actions.reopenClosed() })
     items.push('separator', { label: 'Mostrar en la carpeta', onSelect: () => actions.showInFolder(tab.file.path) })
     setMenu({ at, items, label: `Acciones de ${tab.file.name}` })
   }

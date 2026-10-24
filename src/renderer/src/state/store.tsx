@@ -18,6 +18,8 @@ import type { EditorHandle, EditorServices } from '../modules/types'
  * son funciones vivas del editor montado, no datos que haya que pintar.
  */
 const editorHandles = new Map<string, EditorHandle>()
+/** Rutas de las últimas pestañas cerradas (Ctrl Mayús T las reabre). */
+const closedPaths: string[] = []
 
 export function registerEditorHandle(tabId: string, handle: EditorHandle | null) {
   if (handle) editorHandles.set(tabId, handle)
@@ -326,6 +328,8 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
     const closeTabNow = (id: string) => {
       const tab = tabById(id)
       if (tab) {
+        closedPaths.push(tab.file.path)
+        if (closedPaths.length > 20) closedPaths.shift()
         void api.files.unwatch(tab.file.path)
         void api.recovery.discard(tab.recoveryId)
       }
@@ -574,6 +578,17 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         return true
       },
 
+      /** Reabre la última pestaña cerrada que no esté ya abierta. */
+      async reopenClosed() {
+        while (closedPaths.length) {
+          const p = closedPaths.pop()!
+          if (stateRef.current.tabs.some((t) => samePath(t.file.path, p))) continue
+          await openPaths([p])
+          return
+        }
+      },
+      canReopen: () => closedPaths.length > 0,
+
       /** Cierra varias pestañas; las que tienen cambios sin guardar se preguntan juntas. */
       closeTabs(ids: string[]) {
         const dirty = ids.filter((id) => tabById(id)?.dirty)
@@ -600,7 +615,7 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       async trash(path: string) {
         const res = await api.files.trash(path)
         if (!res.ok) return fail('No se ha podido mover a la papelera', res.error)
-        for (const t of stateRef.current.tabs) if (samePath(t.file.path, path)) dispatch({ type: 'close-tab', id: t.id })
+        for (const t of stateRef.current.tabs) if (samePath(t.file.path, path)) closeTabNow(t.id)
         toast('success', `«${basename(path)}» está en la papelera`, 'Puedes recuperarlo desde la Papelera de reciclaje.')
       },
 

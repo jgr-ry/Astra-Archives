@@ -52,6 +52,6 @@ capturas en `tests/e2e/capturas/`. En Linux necesitan `xvfb-run`.
 | Ctrl P | Imprimir |
 | Ctrl F / Ctrl H | Buscar / buscar y reemplazar |
 | Ctrl , | Ajustes |
-| Ctrl W | Cerrar pestaña |
+| Ctrl W / Ctrl Mayús T | Cerrar pestaña / reabrir la última cerrada |
 | Ctrl Tab / Ctrl Mayús Tab | Pestaña siguiente / anterior |
 | F1 | Todos los atajos, incluidos los de cada editor |

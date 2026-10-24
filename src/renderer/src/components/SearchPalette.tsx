@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { FolderOpen, FolderPlus, Moon, Search, Settings as SettingsIcon, Sun } from 'lucide-react'
+import { Download, FileDown, FolderOpen, FolderPlus, History, Keyboard, Moon, PanelLeft, Printer, Save, Search, Settings as SettingsIcon, Sun } from 'lucide-react'
 import type { DocKind } from '@shared/types'
 import { useStore } from '../state/store'
-import { basename, dirname, samePath } from '../lib/format'
+import { basename, dirname } from '../lib/format'
+import { setSidebarHidden, useSidebarHidden } from '../lib/sidebar'
 import { fuzzyMatch } from '../lib/search'
 import { KINDS, KIND_TEXT } from '../lib/kinds'
 import { useFolderFiles } from '../views/Library'
@@ -39,6 +40,8 @@ export function SearchPalette() {
   const { files: folderFiles } = useFolderFiles(state.library.folders)
   const close = () => actions.setDialog(null)
   const dark = document.documentElement.dataset['theme'] === 'dark'
+  const sidebarHidden = useSidebarHidden()
+  const activeTab = state.view.type === 'tab' ? state.tabs.find((t) => state.view.type === 'tab' && t.id === state.view.id) : undefined
 
   const items = useMemo(() => {
     const out: Item[] = []
@@ -65,14 +68,37 @@ export function SearchPalette() {
         icon: dark ? <Sun size={17} /> : <Moon size={17} />,
         run: () => void actions.updateSettings({ theme: dark ? 'light' : 'dark' })
       },
-      { id: 'settings', group: 'Acciones', label: 'Ajustes', icon: <SettingsIcon size={17} />, run: () => actions.setDialog({ type: 'settings' }) }
+      { id: 'settings', group: 'Acciones', label: 'Ajustes', icon: <SettingsIcon size={17} />, run: () => actions.setDialog({ type: 'settings' }) },
+      { id: 'shortcuts', group: 'Acciones', label: 'Atajos de teclado', icon: <Keyboard size={17} />, run: () => actions.setDialog({ type: 'shortcuts' }) },
+      {
+        id: 'sidebar',
+        group: 'Acciones',
+        label: sidebarHidden ? 'Mostrar la barra lateral' : 'Ocultar la barra lateral',
+        icon: <PanelLeft size={17} />,
+        run: () => setSidebarHidden(!sidebarHidden)
+      }
     ]
+    // Acciones sobre el archivo que se está viendo.
+    if (activeTab) {
+      const id = activeTab.id
+      const name = activeTab.file.name
+      actionsList.unshift(
+        { id: 'save', group: 'Acciones', label: `Guardar «${name}»`, icon: <Save size={17} />, run: () => void actions.save(id) },
+        { id: 'save-as', group: 'Acciones', label: 'Guardar como…', icon: <Download size={17} />, run: () => void actions.saveAs(id) },
+        { id: 'pdf', group: 'Acciones', label: 'Exportar a PDF…', icon: <FileDown size={17} />, run: () => void actions.exportPdf(id) },
+        { id: 'print', group: 'Acciones', label: 'Imprimir…', icon: <Printer size={17} />, run: () => void actions.print(id) },
+        { id: 'versions', group: 'Acciones', label: 'Versiones anteriores…', icon: <History size={17} />, run: () => actions.setDialog({ type: 'versions', tabId: id }) }
+      )
+    }
     for (const a of actionsList) add(a)
 
-    const seen: string[] = []
+    // Conjunto de rutas normalizadas: con carpetas de miles de archivos, comparar una a una con
+    // todas las anteriores costaba millones de operaciones por tecla.
+    const seen = new Set<string>()
     const addFile = (path: string, kind: DocKind) => {
-      if (seen.some((s) => samePath(s, path))) return
-      seen.push(path)
+      const key = path.replace(/[\\/]+/g, '/').toLowerCase()
+      if (seen.has(key)) return
+      seen.add(key)
       add({
         id: `file-${path}`,
         group: 'Archivos',
@@ -90,7 +116,7 @@ export function SearchPalette() {
     const actionsOut = out.filter((i) => i.group === 'Acciones').slice(0, query.trim() ? 4 : 8)
     const filesOut = out.filter((i) => i.group === 'Archivos').slice(0, 40)
     return query.trim() ? [...filesOut, ...actionsOut] : [...actionsOut, ...filesOut]
-  }, [query, state.library.recents, folderFiles, actions, dark])
+  }, [query, state.library.recents, folderFiles, actions, dark, sidebarHidden, activeTab])
 
   useEffect(() => setSelected(0), [query])
   useEffect(() => {

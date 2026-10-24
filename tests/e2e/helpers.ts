@@ -58,6 +58,13 @@ export async function createSession(prefix = 'astra-e2e-') {
         cwd: root
       })
       const page = await app.firstWindow()
+      // Cualquier excepción no capturada de la interfaz queda en la salida de la prueba y en
+      // tests/e2e/capturas/errores-interfaz.txt, aunque la prueba pase.
+      page.on('pageerror', (e) => {
+        const line = `[${new Date().toISOString()}] ${e.message}\n${e.stack ?? ''}\n`
+        console.error(`Error en la interfaz: ${e.message}`)
+        void fs.appendFile(path.join(shots, 'errores-interfaz.txt'), line).catch(() => undefined)
+      })
       await page.setViewportSize({ width: 1360, height: 860 })
       await page.waitForSelector('.shell')
       return { app, page }

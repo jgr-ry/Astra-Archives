@@ -76,7 +76,6 @@ function useShortcuts() {
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const key = e.key.toLowerCase()
-      const typing = (e.target as HTMLElement)?.matches?.('input, textarea, [contenteditable="true"]')
       if (key === 'k') {
         e.preventDefault()
         actions.setDialog(state.dialog?.type === 'search' ? null : { type: 'search' })
@@ -93,19 +92,31 @@ function useShortcuts() {
       } else if (key === 'p' && state.view.type === 'tab') {
         e.preventDefault()
         void actions.print(state.view.id)
+      } else if (key === 't' && e.shiftKey) {
+        e.preventDefault()
+        void actions.reopenClosed()
       } else if (key === 'w' && state.view.type === 'tab') {
         e.preventDefault()
         actions.closeTab(state.view.id)
-      } else if (key === 'tab' && !typing) {
-        e.preventDefault()
-        const order = ['home', ...state.tabs.map((t) => t.id)]
-        const cur = state.view.type === 'tab' ? state.view.id : 'home'
-        const next = order[(order.indexOf(cur) + (e.shiftKey ? -1 : 1) + order.length) % order.length]!
-        actions.setView(next === 'home' ? { type: 'home' } : { type: 'tab', id: next })
       }
     }
+    // Ctrl Tab cambia de pestaña aunque el foco esté en un campo de texto (en las hojas de cálculo
+    // siempre lo está). Se atiende en la fase de captura para que ningún editor lo use como Tab.
+    const onTabKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !e.ctrlKey || e.altKey || e.metaKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      const order = ['home', ...state.tabs.map((t) => t.id)]
+      const cur = state.view.type === 'tab' ? state.view.id : 'home'
+      const next = order[(order.indexOf(cur) + (e.shiftKey ? -1 : 1) + order.length) % order.length]!
+      actions.setView(next === 'home' ? { type: 'home' } : { type: 'tab', id: next })
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onTabKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onTabKey, true)
+    }
   }, [state.view, state.tabs, state.dialog, actions])
 }
 

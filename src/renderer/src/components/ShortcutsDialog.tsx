@@ -10,7 +10,8 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['Ctrl ,', 'Ajustes'],
       ['F1', 'Atajos de teclado'],
       ['Ctrl Tab / Ctrl Mayús Tab', 'Pestaña siguiente / anterior'],
-      ['Ctrl W', 'Cerrar pestaña']
+      ['Ctrl W', 'Cerrar pestaña'],
+      ['Ctrl Mayús T', 'Reabrir la última pestaña cerrada']
     ]
   },
   {

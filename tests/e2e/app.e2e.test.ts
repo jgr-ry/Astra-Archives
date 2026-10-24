@@ -12,6 +12,7 @@ import {
   quit,
   samplePdf,
   shots,
+  until,
   view
 } from './helpers'
 
@@ -187,5 +188,34 @@ describe('Astra Archives (aplicación completa)', () => {
     })
     expect(res).toBe('escribir:sí leer:no completa:true')
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('copiado desde Astra')
+  })
+
+  it('Ctrl Tab cambia de pestaña también desde una hoja de cálculo y Ctrl Mayús T reabre la cerrada', async () => {
+    for (const name of ['Propuesta.pptx', 'Ventas 2026.xlsx']) {
+      await page.locator('.tab-home').click()
+      await page.locator('.file-row', { hasText: name }).locator('.open-area').click()
+      await page.waitForSelector(`.tab[aria-selected="true"]:has-text("${name}")`)
+    }
+    // La hoja toma el foco al abrirse (un campo de texto oculto recibe lo que se escribe).
+    await until('foco en la hoja', () =>
+      page.evaluate(() => !!(globalThis as any).document.activeElement?.classList.contains('sg-input')), 20000)
+    await page.keyboard.press('Control+Tab')
+    await page.waitForSelector('.tab-home[aria-selected="true"]')
+    await page.keyboard.press('Control+Tab')
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Propuesta.pptx")')
+    await page.keyboard.press('Control+w')
+    await hasCount(page.locator('.tab', { hasText: 'Propuesta.pptx' }), 0)
+    await page.keyboard.press('Control+Shift+T')
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Propuesta.pptx")')
+  })
+
+  it('mover a la papelera un archivo abierto avisa de que se cerrará', async () => {
+    await page.locator('.tab-home').click()
+    const row = page.locator('.file-row', { hasText: 'Propuesta.pptx' })
+    await row.hover()
+    await row.getByRole('button', { name: /Más acciones/ }).click()
+    await page.getByRole('menuitem', { name: /papelera/ }).click()
+    await hasText(page.locator('.dialog'), 'Está abierto')
+    await page.getByRole('button', { name: 'Cancelar' }).click()
   })
 })
