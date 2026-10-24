@@ -210,6 +210,9 @@ export const MATH: FnTable = {
         const v = e(a)
         if (!isRef(v)) return ERR.value
         ctx.each(v.sid, v, (x, r, c) => {
+          // Como Excel: las filas que oculta un filtro nunca cuentan; las ocultas a mano, no con 101-111.
+          const hidden = ctx.rowHidden?.(v.sid, r) ?? 0
+          if (hidden === 1 || (hidden === 2 && code > 100)) return
           // Los SUBTOTALES anidados no se cuentan dos veces (como Excel).
           const f = ctx.formulaText?.(v.sid, r, c)
           if (f && /^\s*(_xlfn\.)?SUBTOTAL\s*\(/i.test(f)) return

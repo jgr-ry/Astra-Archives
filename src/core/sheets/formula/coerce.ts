@@ -144,6 +144,18 @@ export function flatValues(v: Value, ctx: EvalContext): Scalar[] {
 
 // ─── Comparación ────────────────────────────────────────────────────────────
 
+/**
+ * Igualdad de números como Excel: se comparan con 15 cifras significativas, así que
+ * 0,1+0,2 = 0,3 es VERDADERO aunque en binario difieran en el último bit.
+ */
+export function numEquals(a: number, b: number): boolean {
+  if (a === b) return true
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false
+  // Solo merece la pena redondear si la diferencia es del orden del error binario.
+  if (Math.abs(a - b) > Math.max(Math.abs(a), Math.abs(b)) * 1e-13) return false
+  return Number(a.toPrecision(15)) === Number(b.toPrecision(15))
+}
+
 const rank = (v: Scalar) => (typeof v === 'number' ? 1 : typeof v === 'string' ? 2 : typeof v === 'boolean' ? 3 : 0)
 
 /** Compara como los operadores de Excel: números < texto < lógicos; texto sin distinguir mayúsculas. */
@@ -153,7 +165,7 @@ export function compare(a: Scalar, b: Scalar): number {
   const ra = rank(a)
   const rb = rank(b)
   if (ra !== rb) return ra - rb
-  if (typeof a === 'number') return a === b ? 0 : a < (b as number) ? -1 : 1
+  if (typeof a === 'number') return numEquals(a, b as number) ? 0 : a < (b as number) ? -1 : 1
   if (typeof a === 'string') {
     const x = a.toLocaleLowerCase('es')
     const y = (b as string).toLocaleLowerCase('es')
@@ -168,6 +180,7 @@ export function lookupEquals(a: Scalar, b: Scalar): boolean {
   if (a === null || b === null) return a === b || (a === null && b === '') || (b === null && a === '')
   if (typeof a !== typeof b) return false
   if (typeof a === 'string') return a.toLocaleLowerCase('es') === (b as string).toLocaleLowerCase('es')
+  if (typeof a === 'number') return numEquals(a, b as number)
   return a === b
 }
 
@@ -194,7 +207,7 @@ export const hasWildcards = (s: string) => /(^|[^~])[*?]/.test(s)
 export function makeCriterion(crit: Scalar): Criterion {
   if (isError(crit)) return (v) => isError(v) && v.code === crit.code
   // Como Excel: el criterio 5 también cuenta el texto «5».
-  if (typeof crit === 'number') return (v) => (typeof v === 'number' ? v === crit : typeof v === 'string' && textToNumber(v) === crit)
+  if (typeof crit === 'number') return (v) => (typeof v === 'number' ? numEquals(v, crit) : typeof v === 'string' && textToNumber(v) === crit)
   if (typeof crit === 'boolean') return (v) => v === crit
   if (crit === null) return (v) => v === null || v === ''
   const m = /^(<=|>=|<>|=|<|>)?([\s\S]*)$/.exec(crit)!
@@ -217,9 +230,9 @@ export function makeCriterion(crit: Scalar): Criterion {
       }
       switch (op) {
         case '=':
-          return v === num
+          return numEquals(v, num)
         case '<>':
-          return v !== num
+          return !numEquals(v, num)
         case '<':
           return v < num
         case '>':

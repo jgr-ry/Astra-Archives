@@ -974,7 +974,8 @@ export function editText(v: Scalar, code?: string): string {
     return time
   }
   if (code && /%/.test(code.replace(/"[^"]*"/g, ''))) return `${formatGeneral(v * 100)}%`
-  let s = String(v)
+  // Como Excel, 15 cifras significativas: 0,1+0,2 pegado como valor se edita como «0,3».
+  let s = String(Number(v.toPrecision(15)))
   if (/e/i.test(s)) s = formatGeneral(v)
   return s.replace('.', DEC)
 }

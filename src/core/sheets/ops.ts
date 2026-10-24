@@ -1127,8 +1127,10 @@ function passes(cell: Cell | undefined, fc: FilterColumn): boolean {
   if (fc.custom && fc.custom.conds.length) {
     const v = cell?.v ?? null
     const test = (cond: NonNullable<FilterColumn['custom']>['conds'][number]) => {
-      const num = Number(cond.val.replace(',', '.'))
-      const both = typeof v === 'number' && Number.isFinite(num) && cond.val.trim() !== ''
+      // El valor se escribe como en una celda: «1.234,5», «15 %», «01/03/2026»…
+      const parsed = cond.val.trim() === '' ? null : parseInput(cond.val.trim()).value
+      const num = typeof parsed === 'number' ? parsed : parsed === null ? NaN : Number(cond.val.replace(',', '.'))
+      const both = typeof v === 'number' && Number.isFinite(num)
       const cmp = both ? (v as number) - num : collator.compare(text, cond.val)
       switch (cond.op) {
         case 'equal':

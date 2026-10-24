@@ -78,6 +78,8 @@ export class Engine {
   readonly volatile = new Set<number>()
   /** Celdas en una referencia circular. */
   readonly circular = new Set<number>()
+  /** Celdas con SUBTOTALES: dependen también de qué filas están ocultas o filtradas. */
+  readonly subtotals = new Set<number>()
   private nameCache = new Map<string, Node | null>()
   private usedCache = new Map<number, Rect | null>()
   private currentKey = -1
@@ -129,6 +131,11 @@ export class Engine {
     formulaText: (sid, r, c) => {
       const sh = this.sheet(sid)
       return sh ? (getCell(sh, r, c)?.f ?? null) : null
+    },
+    rowHidden: (sid, r) => {
+      const sh = this.sheet(sid)
+      if (!sh) return 0
+      return sh.filteredRows.has(r) ? 1 : sh.hiddenRows.has(r) ? 2 : 0
     }
   }
 
@@ -335,12 +342,14 @@ export class Engine {
     const key = cellKey(sid, r, c)
     this.unindex(key)
     this.volatile.delete(key)
+    this.subtotals.delete(key)
     const sh = this.sheet(sid)
     const cell = sh ? getCell(sh, r, c) : undefined
     if (!cell || cell.f === undefined) {
       this.circular.delete(key)
       return
     }
+    if (/SUBTOTAL\s*\(/i.test(cell.f)) this.subtotals.add(key)
     const node = Engine.parseCell(cell)
     if (!node) return
     const precs: Prec[] = []
@@ -383,6 +392,7 @@ export class Engine {
     this.wide.clear()
     this.entriesOf.clear()
     this.volatile.clear()
+    this.subtotals.clear()
     this.nameCache.clear()
     this.usedCache.clear()
     let n = 0

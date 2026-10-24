@@ -226,6 +226,9 @@ export class Book {
       sheets.add(ch.sid)
       keys.push(key)
     }
+    // Filtrar u ocultar filas cambia lo que suman los SUBTOTALES (la fila de totales de una tabla).
+    const rowsShown = (m: Omit<Sheet, 'rows'>) => `${[...m.filteredRows].sort((a, b) => a - b)}|${[...m.hiddenRows].sort((a, b) => a - b)}`
+    if (this.engine.subtotals.size && [...entry.metas.values()].some((m) => rowsShown(m.before) !== rowsShown(m.after))) keys.push(...this.engine.subtotals)
     for (const sid of sheets) this.engine.touchSheet(sid)
     for (const ch of entry.cells.values()) this.engine.indexCell(ch.sid, ch.r, ch.c)
     return this.engine.recalcSync(keys).length

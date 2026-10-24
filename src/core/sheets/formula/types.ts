@@ -56,6 +56,8 @@ export interface EvalContext {
   markVolatile(): void
   /** Celda cuyo valor depende de un nombre o tabla (para el grafo de dependencias). */
   formulaText?(sid: number, r: number, c: number): string | null
+  /** Fila oculta: 1 por un filtro, 2 a mano, 0 visible (para SUBTOTALES). */
+  rowHidden?(sid: number, r: number): 0 | 1 | 2
 }
 
 export type StructRefParts = { table: string; items: StructItem[]; col1?: string; col2?: string }
