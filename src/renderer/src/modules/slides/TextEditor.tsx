@@ -10,7 +10,7 @@ import Strike from '@tiptap/extension-strike'
 import Link from '@tiptap/extension-link'
 import { UndoRedo } from '@tiptap/extensions'
 import { Plugin } from '@tiptap/pm/state'
-import type { Paragraph, Run, Theme } from '@core/slides/model'
+import { cssColor, type Paragraph, type Run, type Theme } from '@core/slides/model'
 import { paragraphAttrs, runCss } from '@core/slides/render'
 import { docToParagraphs, paragraphsToDoc, type PMJson } from '@core/slides/richtext'
 
@@ -58,7 +58,10 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
     renderHTML({ node }) {
       const { attrs, style } = paragraphAttrs(paraFromAttrs(node.attrs))
       const end = node.attrs['endRun'] ? runCss(node.attrs['endRun'] as RunProps, theme) : ''
-      return ['p', { ...attrs, style: end ? `${style};${end}` : style }, 0]
+      // Como el renderizador: el tamaño del párrafo y el color de la viñeta son los del primer run.
+      const rs = node.firstChild?.marks.find((m) => m.type.name === 'runStyle')?.attrs as { size?: number | null; color?: string | null } | undefined
+      const first = [rs?.size ? `font-size:${rs.size}px` : '', attrs['data-b'] && rs?.color ? `--bc:${cssColor(rs.color, theme)}` : ''].filter(Boolean).join(';')
+      return ['p', { ...attrs, style: [style, end, first].filter(Boolean).join(';') }, 0]
     }
   })
   const RunStyle = Mark.create({

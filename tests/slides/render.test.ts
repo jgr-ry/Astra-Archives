@@ -59,6 +59,14 @@ describe('Renderizador de diapositivas', () => {
     expect(html).toContain('<br></p>')
   })
 
+  it('la viñeta toma el color del primer run (no el del cuadro), sin teñir los demás runs', () => {
+    // Regresión: un texto rojo con viñetas mostraba las viñetas con el color de texto del tema.
+    const html = paragraphsHtml([para('rojo', { bullet: 'bullet' }, { color: 'C00000', size: 28 }), para('sin viñeta', {}, { color: 'C00000' })], theme)
+    expect(html).toMatch(/data-b="bullet" style="[^"]*font-size:28px;--bc:#C00000"/)
+    expect(html.match(/--bc/g)).toHaveLength(1)
+    expect(html).not.toMatch(/<p[^>]*style="[^"]*(^|;)color:/)
+  })
+
   it('recorta las imágenes según el modelo y oculta los elementos animados', () => {
     const img: ImageElement = { id: 'i1', kind: 'image', mediaId: 'm1', x: 0, y: 0, w: 100, h: 100, rot: 0, line: { type: 'none' }, crop: { l: 0.5, t: 0, r: 0, b: 0 }, anim: { type: 'fade', duration: 400, order: 1 } }
     const html = elementHtml(img, theme, opts({ anim: { i1: 'hidden' } }))
