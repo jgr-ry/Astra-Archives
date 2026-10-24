@@ -126,7 +126,7 @@ describe('Astra Archives (aplicación completa)', () => {
 
   it('cambia a tema oscuro y lo recuerda tras reiniciar, junto con los recientes', async () => {
     await page.keyboard.press('Control+,')
-    await page.getByRole('button', { name: 'Oscuro' }).click()
+    await page.getByRole('button', { name: 'Oscuro', exact: true }).click()
     await hasTheme(page, 'dark')
     expect(await page.locator('.settings').textContent()).toContain('Astra Archives 0.1.0')
     await page.screenshot({ path: path.join(shots, '05-ajustes-oscuro.png') })

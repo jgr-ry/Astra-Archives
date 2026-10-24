@@ -16,11 +16,16 @@ interface Template {
  * los archivos) se carga solo cuando se muestra la galería.
  */
 async function loadTemplates(): Promise<Template[]> {
-  const [docs, sheets] = await Promise.all([
+  const [docs, sheets, slides] = await Promise.all([
     import('@core/documents/templates').then((m) => m.DOCUMENT_TEMPLATES),
-    import('@core/sheets/templates').then((m) => m.SHEET_TEMPLATES)
+    import('@core/sheets/templates').then((m) => m.SHEET_TEMPLATES),
+    import('@core/slides/templates').then((m) => m.SLIDE_TEMPLATES)
   ])
-  return [...docs.map((t) => ({ ...t, kind: 'document' as const })), ...sheets.map((t) => ({ ...t, kind: 'spreadsheet' as const }))]
+  return [
+    ...docs.map((t) => ({ ...t, kind: 'document' as const })),
+    ...sheets.map((t) => ({ ...t, kind: 'spreadsheet' as const })),
+    ...slides.map((t) => ({ ...t, kind: 'presentation' as const }))
+  ]
 }
 
 export function Templates() {

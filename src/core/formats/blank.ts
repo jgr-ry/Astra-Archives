@@ -1,6 +1,6 @@
 import { Document, Packer, Paragraph } from 'docx'
 import ExcelJS from 'exceljs'
-import PptxGenJS from 'pptxgenjs'
+import { blankPresentation } from '../slides/templates'
 import { PDFDocument, PageSizes } from '@cantoo/pdf-lib'
 import type { DocKind } from '@shared/types'
 
@@ -37,14 +37,9 @@ async function blankXlsx(title: string): Promise<Uint8Array> {
   return new Uint8Array(await wb.xlsx.writeBuffer())
 }
 
-async function blankPptx(title: string): Promise<Uint8Array> {
-  const pptx = new PptxGenJS()
-  pptx.layout = 'LAYOUT_WIDE' // 13,33 × 7,5 pulgadas (16:9)
-  pptx.author = CREATOR
-  pptx.title = title
-  pptx.addSlide()
-  const out = (await pptx.write({ outputType: 'uint8array' })) as Uint8Array
-  return new Uint8Array(out)
+/** PPTX en blanco con el tema Astra (16:9) y una diapositiva de título con sus marcadores. */
+function blankPptx(title: string): Promise<Uint8Array> {
+  return blankPresentation(title)
 }
 
 async function blankPdf(title: string): Promise<Uint8Array> {

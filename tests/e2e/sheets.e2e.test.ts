@@ -225,6 +225,16 @@ describe('Hojas de cálculo', () => {
     await page.screenshot({ path: path.join(shots, 'hojas-plantilla.png') })
   })
 
+  it('crea una presentación desde una plantilla del inicio', async () => {
+    const target = path.join(session.docs, 'Mi formación.pptx')
+    await answerSaveDialog(app, target)
+    await page.getByRole('button', { name: 'Inicio', exact: true }).first().click()
+    await page.locator('.template-card', { hasText: 'Sesión de formación' }).click()
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Mi formación.pptx")', { timeout: 20000 })
+    await view(page).locator('[data-testid="slide-canvas"] .sl').waitFor({ timeout: 20000 })
+    expect(await view(page).locator('.sx-thumb').count()).toBeGreaterThan(3)
+  })
+
   it('abre un CSV y lo guarda conservando el separador', async () => {
     const csv = path.join(session.docs, 'datos.csv')
     await fs.writeFile(csv, 'Producto;Precio\r\nManzanas;1,25\r\nPeras;2,10\r\n')
