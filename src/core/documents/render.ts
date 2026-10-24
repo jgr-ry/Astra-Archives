@@ -184,8 +184,10 @@ function blockHtml(n: PMNode, ctx: RenderCtx): string {
       return paragraphHtml(n, ctx)
     case 'bulletList':
       return `<ul>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</ul>`
-    case 'orderedList':
-      return `<ol>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</ol>`
+    case 'orderedList': {
+      const start = Number(n.attrs?.['start'] ?? 1)
+      return `<ol${Number.isFinite(start) && start !== 1 ? ` start="${start}"` : ''}>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</ol>`
+    }
     case 'listItem':
       return `<li>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</li>`
     case 'table': {

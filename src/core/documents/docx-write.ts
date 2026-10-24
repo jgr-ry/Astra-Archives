@@ -115,6 +115,10 @@ interface WriteCtx {
   commentIds: Map<string, number>
   nextChangeId: number
   nextListInstance: number
+  /** Última lista numerada de primer nivel escrita: su instancia y el último número usado. */
+  lastNumbered: { instance: number; reference: string; last: number } | null
+  /** Listas que empiezan en un número distinto de 1 y no continúan la anterior. */
+  numberStarts: Set<number>
   inHeaderFooter: boolean
   /** Ancho útil de la página actual en twips (para tabulaciones del índice). */
   contentWidth: number
@@ -290,7 +294,8 @@ function closeComments(ctx: WriteCtx): ParagraphChild[] {
 /* ── Bloques ───────────────────────────────────────────────────────────── */
 
 interface ListInfo {
-  reference: 'astra-bullets' | 'astra-numbers'
+  /** astra-bullets, astra-numbers o astra-numbers-N (numerada que empieza en N). */
+  reference: string
   level: number
   instance: number
 }
@@ -334,12 +339,31 @@ function writeParagraph(ctx: WriteCtx, node: PMNode, list?: ListInfo, continuati
   })
 }
 
-function writeList(ctx: WriteCtx, node: PMNode, level: number, out: FileChild[], instance?: number) {
+/**
+ * Instancia de numeración de una lista numerada de primer nivel. Si empieza justo donde acabó la
+ * anterior (en Word, una lista interrumpida por otros párrafos sigue contando), comparte instancia
+ * con ella; si empieza en otro número, usa una definición que empieza en ese número.
+ */
+function numberedInstance(ctx: WriteCtx, node: PMNode): { reference: string; instance: number } {
+  const start = Math.max(1, Math.round(Number(node.attrs?.['start'] ?? 1)) || 1)
+  const prev = ctx.lastNumbered
+  let target: { reference: string; instance: number }
+  if (start > 1 && prev && prev.last + 1 === start) target = { reference: prev.reference, instance: prev.instance }
+  else if (start > 1) {
+    ctx.numberStarts.add(start)
+    target = { reference: `astra-numbers-${start}`, instance: ctx.nextListInstance++ }
+  } else target = { reference: 'astra-numbers', instance: ctx.nextListInstance++ }
+  ctx.lastNumbered = { ...target, last: start - 1 + (node.content ?? []).length }
+  return target
+}
+
+function writeList(ctx: WriteCtx, node: PMNode, level: number, out: FileChild[], instance?: number, reference?: string) {
   const ordered = node.type === 'orderedList'
+  const numbered = ordered && level === 0 && instance === undefined ? numberedInstance(ctx, node) : null
   const info: ListInfo = {
-    reference: ordered ? 'astra-numbers' : 'astra-bullets',
+    reference: numbered?.reference ?? reference ?? (ordered ? 'astra-numbers' : 'astra-bullets'),
     level: Math.min(level, 8),
-    instance: instance ?? (ordered ? ctx.nextListInstance++ : 0)
+    instance: numbered?.instance ?? instance ?? (ordered ? ctx.nextListInstance++ : 0)
   }
   for (const item of node.content ?? []) {
     let first = true
@@ -348,7 +372,8 @@ function writeList(ctx: WriteCtx, node: PMNode, level: number, out: FileChild[],
         out.push(writeParagraph(ctx, block, info, !first))
         first = false
       } else if (block.type === 'bulletList' || block.type === 'orderedList') {
-        writeList(ctx, block, level + 1, out, block.type === node.type && ordered ? info.instance : undefined)
+        const same = block.type === node.type && ordered
+        writeList(ctx, block, level + 1, out, same ? info.instance : undefined, same ? info.reference : undefined)
       } else {
         out.push(...writeBlock(ctx, block))
       }
@@ -479,6 +504,8 @@ export async function writeDocx(doc: PMNode): Promise<Uint8Array> {
     commentIds: new Map(),
     nextChangeId: 1,
     nextListInstance: 1,
+    lastNumbered: null,
+    numberStarts: new Set(),
     inHeaderFooter: false,
     contentWidth: 9026
   }
@@ -558,16 +585,17 @@ export async function writeDocx(doc: PMNode): Promise<Uint8Array> {
             style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } }
           }))
         },
-        {
-          reference: 'astra-numbers',
+        ...[1, ...ctx.numberStarts].map((start) => ({
+          reference: start === 1 ? 'astra-numbers' : `astra-numbers-${start}`,
           levels: BULLETS.map((_, level) => ({
             level,
             format: NUMBER_FORMATS[level % 3]!,
             text: `%${level + 1}.`,
             alignment: AlignmentType.LEFT,
+            ...(level === 0 && start !== 1 ? { start } : {}),
             style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } }
           }))
-        }
+        }))
       ]
     },
     footnotes: ctx.footnotes,

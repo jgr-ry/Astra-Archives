@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import JSZip from 'jszip'
+import * as D from 'docx'
 import { readDocx } from '@core/documents/docx-read'
 import { writeDocx } from '@core/documents/docx-write'
 import { printableHtml } from '@core/documents/render'
@@ -62,5 +63,44 @@ describe('valores CSS pegados al guardar (antes «Invalid hex value» y no se po
   it('el PDF respeta una lista de fuentes CSS sin romperla', () => {
     const html = printableHtml(doc(para('x', [{ type: 'textStyle', attrs: { fontFamily: '"Times New Roman", serif' } }])))
     expect(html).toContain('font-family:&quot;Times New Roman&quot;, serif')
+  })
+})
+
+describe('listas numeradas interrumpidas (antes volvían a empezar en 1 al abrir y al guardar)', () => {
+  const item = (text: string): PMNode => ({ type: 'listItem', content: [para(text)] })
+  const ol = (start: number, ...texts: string[]): PMNode => ({ type: 'orderedList', ...(start !== 1 ? { attrs: { start } } : {}), content: texts.map(item) })
+  const starts = (d: PMNode) => (d.content![0]!.content ?? []).filter((b) => b.type === 'orderedList').map((b) => Number(b.attrs?.['start'] ?? 1))
+
+  it('una lista de Word que sigue tras un párrafo continúa la numeración', async () => {
+    const numbered = (text: string) => new D.Paragraph({ text, numbering: { reference: 'n', level: 0 } })
+    const word = new D.Document({
+      numbering: {
+        config: [
+          { reference: 'n', levels: [{ level: 0, format: D.LevelFormat.DECIMAL, text: '%1.', alignment: D.AlignmentType.LEFT }] },
+          { reference: 'desde5', levels: [{ level: 0, format: D.LevelFormat.DECIMAL, text: '%1.', alignment: D.AlignmentType.LEFT, start: 5 }] }
+        ]
+      },
+      sections: [
+        {
+          children: [
+            numbered('uno'),
+            numbered('dos'),
+            new D.Paragraph('en medio'),
+            numbered('tres'),
+            new D.Paragraph('otra'),
+            new D.Paragraph({ text: 'cinco', numbering: { reference: 'desde5', level: 0 } })
+          ]
+        }
+      ]
+    })
+    const r = await readDocx(new Uint8Array(await D.Packer.toArrayBuffer(word)))
+    expect(starts(r.doc)).toEqual([1, 3, 5])
+    expect(printableHtml(r.doc)).toContain('<ol start="3">')
+  })
+
+  it('al guardar se conserva el número inicial y la continuación', async () => {
+    const original = doc(ol(1, 'a', 'b'), para('en medio'), ol(3, 'c'), para('aparte'), ol(7, 'g', 'h'), ol(1, 'nueva'))
+    const back = await readDocx(await writeDocx(original))
+    expect(starts(back.doc)).toEqual([1, 3, 7, 1])
   })
 })
