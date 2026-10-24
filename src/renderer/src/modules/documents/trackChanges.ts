@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Fragment, Slice, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { ReplaceStep } from '@tiptap/pm/transform'
+import { Mapping, ReplaceStep } from '@tiptap/pm/transform'
 
 /**
  * Control de cambios.
@@ -9,7 +9,8 @@ import { ReplaceStep } from '@tiptap/pm/transform'
  * Con el control activado (atributo `trackChanges` del documento), cada transacción del usuario se
  * reescribe antes de aplicarse: el texto borrado no desaparece, se marca como eliminado; el texto
  * nuevo se marca como insertado. Si el autor borra algo que él mismo había insertado, se elimina
- * de verdad (como en Word). Partir párrafos y cambios de formato no se registran como revisión.
+ * de verdad (como en Word). Partir y unir párrafos y los cambios de formato no se registran como
+ * revisión: se aplican tal cual.
  */
 
 export const TRACK_META = 'astraTrackChanges'
@@ -37,7 +38,35 @@ function markInserted(fragment: Fragment, mark: Mark): Fragment {
   return Fragment.fromArray(out)
 }
 
-function rewrite(tr: Transaction, state: EditorState, author: string): Transaction | null {
+/** Texto de un fragmento sin separar bloques (para saber si un paso solo cambia la estructura). */
+function flatText(fragment: Fragment): string {
+  let text = ''
+  fragment.forEach((child) => {
+    if (child.isText) text += child.text
+    else if (child.isLeaf) text += child.isInline ? '\ufffc' : ''
+    else text += flatText(child.content)
+  })
+  return text
+}
+
+/**
+ * Marca de revisión del mismo autor junto a `pos` (a la izquierda o a la derecha), para continuarla:
+ * al escribir o borrar letra a letra se forma un solo cambio, no uno por pulsación.
+ */
+function adjacentMark(doc: PMNode, pos: number, type: string, author: string): Mark | null {
+  const $pos = doc.resolve(pos)
+  for (const node of [$pos.nodeBefore, $pos.nodeAfter]) {
+    const m = node?.marks.find((x) => x.type.name === type && x.attrs['author'] === author)
+    if (m) return m
+  }
+  return null
+}
+
+/**
+ * Reescribe una transacción del usuario como revisión. Devuelve null si no se puede (pasos que no
+ * son de reemplazo, p. ej. cambios de formato): entonces se aplica tal cual.
+ */
+export function trackTransaction(tr: Transaction, state: EditorState, author: string): Transaction | null {
   const schema: Schema = state.schema
   const insType = schema.marks['insertion']
   const delType = schema.marks['deletion']
@@ -51,25 +80,38 @@ function rewrite(tr: Transaction, state: EditorState, author: string): Transacti
   const oldSel = state.selection
 
   ;(tr.steps as ReplaceStep[]).forEach((raw, index) => {
-    const step = raw as unknown as { from: number; to: number; slice: Slice }
+    const step = raw as unknown as { from: number; to: number; slice: Slice; structure: boolean }
     const slice = step.slice
-    // Posiciones del paso llevadas al documento original (antes de la transacción).
-    const back = tr.mapping.slice(0, index).invert()
+    // Posiciones del paso llevadas al documento original (antes de la transacción). Ojo:
+    // `tr.mapping.slice(0, index).invert()` invierte TODOS los pasos (también este), y el texto
+    // marcado como eliminado era el doble del borrado; se invierten solo los pasos anteriores.
+    const back = new Mapping(tr.mapping.maps.slice(0, index)).invert()
     const rf = back.map(step.from, -1)
     const rt = back.map(step.to, 1)
     const from = out.mapping.map(rf, -1)
     const to = out.mapping.map(rt, 1)
-    const structural = slice.openStart > 0 || slice.openEnd > 0
-    const onlyText = slice.size === 0 || (!structural && slice.content.childCount > 0)
+    const structural = slice.openStart > 0 || slice.openEnd > 0 || slice.content.firstChild?.isBlock === true
+
+    // 0) El texto es el mismo antes y después: solo cambia la estructura (Intro, Retroceso al
+    //    principio de un párrafo, Suprimir al final, salto de página) o el formato. Se aplica sin
+    //    marcar nada. Antes se marcaba como eliminado y se volvía a insertar en otro sitio, y el
+    //    texto aparecía duplicado o metido en el párrafo siguiente.
+    if (flatText(out.doc.slice(from, to).content) === flatText(slice.content)) {
+      out.replace(from, to, slice)
+      cursor = out.mapping.map(rt, 1)
+      return
+    }
 
     // 1) Borrado: marcar como eliminado (salvo lo insertado por el mismo autor, que se borra).
+    //    Los límites de párrafo se conservan: el texto eliminado sigue en su sitio.
     if (to > from) {
       const own: [number, number][] = []
       out.doc.nodesBetween(from, to, (node, pos) => {
         if (node.isInline && hasOwnInsertion(node, author)) own.push([Math.max(pos, from), Math.min(pos + node.nodeSize, to)])
         return true
       })
-      out.addMark(from, to, delType.create({ id: changeId(), author, date: now }))
+      const mark = adjacentMark(out.doc, to, 'deletion', author) ?? adjacentMark(out.doc, from, 'deletion', author) ?? delType.create({ id: changeId(), author, date: now })
+      out.addMark(from, to, mark)
       // Lo que ya estaba insertado por el autor no se marca, se quita.
       for (const [a, b] of own.reverse()) {
         out.removeMark(a, b, delType)
@@ -77,11 +119,13 @@ function rewrite(tr: Transaction, state: EditorState, author: string): Transacti
       }
     }
 
-    // 2) Inserción después del texto marcado como eliminado.
-    if (slice.size > 0) {
+    // 2) Inserción después del texto marcado como eliminado. Si el contenido nuevo no tiene texto
+    //    (la estructura que une los párrafos al borrar entre varios), no se inserta nada.
+    const hasText = slice.size > 0 && flatText(slice.content).length > 0
+    if (hasText || (slice.size > 0 && to === from)) {
       const at = out.mapping.map(rt, 1)
-      const mark = insType.create({ id: changeId(), author, date: now })
-      if (onlyText) {
+      const mark = adjacentMark(out.doc, at, 'insertion', author) ?? insType.create({ id: changeId(), author, date: now })
+      if (!structural) {
         out.insert(at, markInserted(slice.content, mark))
         cursor = at + slice.size
       } else {
@@ -134,7 +178,7 @@ export const TrackChanges = Extension.create<TrackChangesOptions>({
       next(transaction)
       return
     }
-    const rewritten = rewrite(transaction, state, this.options.author())
+    const rewritten = trackTransaction(transaction, state, this.options.author())
     next(rewritten ?? transaction)
   }
 })

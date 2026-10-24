@@ -513,7 +513,9 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
         panelOpen={panel}
         onTogglePanel={() => setPanel((v) => !v)}
         trackChanges={trackOn}
-        onToggleTrack={() => editor.chain().focus().command(({ tr }) => (tr.setDocAttribute('trackChanges', !trackOn), true)).run()}
+        // Activar o desactivar el control de cambios no se deshace con Ctrl Z (como en Word): antes,
+        // deshacer lo escrito acababa desactivándolo sin avisar.
+        onToggleTrack={() => editor.chain().focus().command(({ tr }) => (tr.setDocAttribute('trackChanges', !trackOn).setMeta('addToHistory', false), true)).run()}
       />
       {notice && (
         <div className="notice notice-warning de-notice" role="status">
