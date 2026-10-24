@@ -23,7 +23,6 @@ import {
   type Presentation,
   type Slide,
   type SlideElement,
-  type TableElement,
   type Theme
 } from '@core/slides/model'
 import { DEFAULT_THEME, newSlide } from '@core/slides/themes'
@@ -46,7 +45,7 @@ import {
   newShape,
   newTable,
   newTextBox,
-  scaleTable,
+  rescaleSlide,
   setCell,
   type RunProps
 } from '@core/slides/edit'
@@ -132,6 +131,8 @@ interface Clip {
   media: Record<string, Media>
   text: string
   fromSlide?: string
+  /** Tamaño de la presentación de origen (las diapositivas se ajustan al pegarlas en otra). */
+  size: Presentation['size']
   pastes: number
 }
 /** Portapapeles interno (compartido entre presentaciones abiertas). */
@@ -412,7 +413,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
     const els = s.elements.filter((e) => cur.sel.includes(e.id))
     if (!els.length) return false
     const text = els.map(elementText).filter(Boolean).join('\n') || 'Elementos de Astra Archives'
-    clip = { kind: 'elements', elements: structuredClone(els), media: mediaOf(presRef.current, els), text, fromSlide: s.id, pastes: cut ? -1 : 0 }
+    clip = { kind: 'elements', elements: structuredClone(els), media: mediaOf(presRef.current, els), text, fromSlide: s.id, size: presRef.current.size, pastes: cut ? -1 : 0 }
     void navigator.clipboard?.writeText(text).catch(() => undefined)
     if (cut) removeSelection()
     return true
@@ -420,7 +421,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   const copySlide = (cut: boolean) => {
     const s = live.current.slide
     if (!s) return false
-    clip = { kind: 'slides', slides: [structuredClone(s)], media: mediaOf(presRef.current, [], [s]), text: slideTitle(s) || 'Diapositiva de Astra Archives', pastes: 0 }
+    clip = { kind: 'slides', slides: [structuredClone(s)], media: mediaOf(presRef.current, [], [s]), text: slideTitle(s) || 'Diapositiva de Astra Archives', size: presRef.current.size, pastes: 0 }
     void navigator.clipboard?.writeText(clip.text).catch(() => undefined)
     if (cut) deleteSlide()
     return true
@@ -431,7 +432,8 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       const p = presRef.current
       const tmp: Presentation = { ...p, slides: clip.slides }
       const { pres: dup } = duplicateSlides(tmp, clip.slides.map((s) => s.id))
-      const fresh = dup.slides.filter((s) => !clip!.slides!.some((o) => o.id === s.id))
+      const from = clip.size
+      const fresh = dup.slides.filter((s) => !clip!.slides!.some((o) => o.id === s.id)).map((s) => rescaleSlide(s, from, p.size))
       const at = live.current.st.pres.slides.findIndex((s) => s.id === live.current.st.slideId) + 1
       const media = clip.media
       actions.commit((pp) => ({ ...pp, media: { ...pp.media, ...media }, slides: [...pp.slides.slice(0, at), ...fresh, ...pp.slides.slice(at)] }), { slideId: fresh[0]?.id, sel: [] })
@@ -656,18 +658,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       const size = kind === '4:3' ? SIZE_4_3 : SIZE_16_9
       actions.commit((p) => {
         if (p.size.cx === size.cx && p.size.cy === size.cy) return p
-        const w0 = slideWidth(p)
-        const h0 = slideHeight(p)
-        const w1 = size.cx / 12700
-        const h1 = size.cy / 12700
-        const k = Math.min(w1 / w0, h1 / h0)
-        const ox = (w1 - w0 * k) / 2
-        const oy = (h1 - h0 * k) / 2
-        const scaleEl = (e: SlideElement): SlideElement => {
-          const base = { ...e, x: e.x * k + ox, y: e.y * k + oy, w: e.w * k, h: e.h * k }
-          return e.kind === 'table' ? scaleTable({ ...(base as TableElement) }, base.w, base.h) : base
-        }
-        return { ...p, size: { ...size }, slides: p.slides.map((s) => ({ ...s, elements: s.elements.map(scaleEl) })) }
+        return { ...p, size: { ...size }, slides: p.slides.map((s) => rescaleSlide(s, p.size, size)) }
       })
     },
     setTransition: (type, dir) =>

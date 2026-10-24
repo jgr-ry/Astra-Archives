@@ -264,6 +264,28 @@ export function scaleTable(t: TableElement, w: number, h: number): TableElement 
   return { ...t, w, h, cols: t.cols.map((c) => (c * w) / tw), rows: t.rows.map((r) => ({ ...r, h: Math.max(8, (r.h * h) / th) })) }
 }
 
+/**
+ * Reescala los elementos de una diapositiva hecha para el tamaño `from` al tamaño `to`: escala
+ * uniforme (sin deformar) y centrada, como «Asegurar ajuste» de PowerPoint. El tamaño de letra no
+ * cambia. Se usa al cambiar el tamaño de la presentación y al pegar diapositivas de otra de distinto
+ * tamaño.
+ */
+export function rescaleSlide(slide: Slide, from: Presentation['size'], to: Presentation['size']): Slide {
+  if (from.cx === to.cx && from.cy === to.cy) return slide
+  const w0 = slideWidth({ size: from })
+  const h0 = slideHeight({ size: from })
+  const w1 = slideWidth({ size: to })
+  const h1 = slideHeight({ size: to })
+  const k = Math.min(w1 / w0, h1 / h0)
+  const ox = (w1 - w0 * k) / 2
+  const oy = (h1 - h0 * k) / 2
+  const scaleEl = (e: SlideElement): SlideElement => {
+    const base = { ...e, x: e.x * k + ox, y: e.y * k + oy, w: e.w * k, h: e.h * k }
+    return e.kind === 'table' ? scaleTable(base as TableElement, base.w, base.h) : base
+  }
+  return { ...slide, elements: slide.elements.map(scaleEl) }
+}
+
 // ── Diseños ────────────────────────────────────────────────────────────────
 
 /**
