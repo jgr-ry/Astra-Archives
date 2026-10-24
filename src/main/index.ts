@@ -126,8 +126,12 @@ if (!app.requestSingleInstanceLock()) {
     // Sin menú nativo: la aplicación tiene sus propios atajos y así Ctrl +/− no amplía toda la ventana.
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
 
-    // Ningún permiso del navegador (cámara, micrófono, ubicación…) se concede a la interfaz.
-    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+    // Ningún permiso del navegador (cámara, micrófono, ubicación…) se concede a la interfaz, salvo
+    // escribir en el portapapeles al copiar y la pantalla completa de las presentaciones. Leer el
+    // portapapeles sigue sin estar permitido: el pegado llega solo con Ctrl V.
+    const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)))
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
 
     const userData = app.getPath('userData')
     const dirs = { versions: path.join(userData, 'versiones'), recovery: path.join(userData, 'recuperacion') }

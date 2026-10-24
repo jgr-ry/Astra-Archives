@@ -75,7 +75,9 @@ cambios, historial de deshacer ni posición. La lectura y la escritura de los fo
   sin conexiones a Internet. El HTML que se imprime se renderiza en una sesión aparte sin
   JavaScript ni red.
 - La ventana no navega fuera de la aplicación y no concede permisos del navegador (cámara,
-  ubicación…). Los enlaces se abren en el navegador del sistema.
+  ubicación…), salvo escribir en el portapapeles al copiar y la pantalla completa de las
+  presentaciones. Leer el portapapeles no está permitido: se pega solo con Ctrl V. Los enlaces se
+  abren en el navegador del sistema.
 - Los archivos con macros (`.docm`, `.xlsm`…) se rechazan; las macros de un `.xlsx`/`.pptx` no se
   ejecutan ni se conservan. El JavaScript y los formularios XFA de los PDF no se ejecutan.
 - No hay telemetría ni servicios en la nube. La única conexión opcional es la comprobación de

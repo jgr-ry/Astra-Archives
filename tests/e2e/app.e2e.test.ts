@@ -159,4 +159,33 @@ describe('Astra Archives (aplicación completa)', () => {
     await page.getByRole('button', { name: 'Mostrar la barra lateral' }).click()
     await hasCount(page.locator('.sidebar'), 1)
   })
+
+  it('copiar al portapapeles y la pantalla completa funcionan; leer el portapapeles no', async () => {
+    const res = await page.evaluate(async () => {
+      const g = globalThis as any
+      const out: string[] = []
+      try {
+        await g.navigator.clipboard.writeText('copiado desde Astra')
+        out.push('escribir:sí')
+      } catch {
+        out.push('escribir:no')
+      }
+      try {
+        await g.navigator.clipboard.readText()
+        out.push('leer:sí')
+      } catch {
+        out.push('leer:no')
+      }
+      try {
+        await g.document.documentElement.requestFullscreen()
+        out.push(`completa:${!!g.document.fullscreenElement}`)
+        await g.document.exitFullscreen()
+      } catch {
+        out.push('completa:no')
+      }
+      return out.join(' ')
+    })
+    expect(res).toBe('escribir:sí leer:no completa:true')
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('copiado desde Astra')
+  })
 })
