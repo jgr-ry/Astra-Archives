@@ -368,6 +368,35 @@ describe('Presentaciones', () => {
     expect(await countLabel()).toMatch(/^Diapositiva 2 de/)
   })
 
+  it('la rueda del ratón avanza y retrocede en la presentación', async () => {
+    await page.keyboard.press('Shift+F5')
+    const show = view(page).locator('[data-testid="slideshow"]')
+    await until('presentación', async () => (await show.count()) === 1)
+    const index = async () => show.locator('[data-testid="show-slide"]').getAttribute('data-index')
+    const start = Number(await index())
+    await page.mouse.move(400, 400)
+    await page.mouse.wheel(0, 120)
+    await until('avanza', async () => Number(await index()) === start + 1)
+    await page.waitForTimeout(400)
+    await page.mouse.wheel(0, -120)
+    await until('retrocede', async () => Number(await index()) === start)
+    await page.keyboard.press('Escape')
+    await until('cerrada', async () => (await show.count()) === 0)
+  })
+
+  it('«Acercar» desde «ajustar» da un paso que se nota', async () => {
+    // Regresión: desde el 66 % de «ajustar», el primer clic iba al 67 %.
+    const zoom = view(page).locator('.sb-zoom')
+    await zoom.click()
+    const pct = async () => Number(((await zoom.textContent()) ?? '').replace(/\D/g, ''))
+    const fit = await pct()
+    await view(page).getByRole('button', { name: 'Acercar' }).click()
+    await until('acercado', async () => (await pct()) !== fit)
+    expect((await pct()) / fit).toBeGreaterThan(1.05)
+    await zoom.click()
+    await until('ajustado', async () => (await pct()) === fit)
+  })
+
   it('la vista del moderador muestra las notas, la siguiente diapositiva y el cronómetro', async () => {
     await page.keyboard.press('Alt+F5')
     const show = view(page).locator('[data-testid="slideshow"]')
