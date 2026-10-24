@@ -120,6 +120,7 @@ export function Overlay({ inst, vp, index, total }: { inst: PageInst; vp: Viewpo
   const onCapture = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     e.preventDefault()
+    e.stopPropagation()
     const p = toPdf(e)
     const at = local(e)
     if (tool === 'text') {

@@ -44,9 +44,11 @@ export const PagesView = forwardRef<PagesHandle, { scale: number; onCurrent: (n:
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    const ro = new ResizeObserver(() => onWidth(el.clientWidth))
+    // Con la pestaña oculta (display: none) el ancho es 0: se conserva el último válido.
+    const report = () => el.clientWidth > 0 && onWidth(el.clientWidth)
+    const ro = new ResizeObserver(report)
     ro.observe(el)
-    onWidth(el.clientWidth)
+    report()
     return () => ro.disconnect()
   }, [onWidth])
 
@@ -174,7 +176,7 @@ export const PagesView = forwardRef<PagesHandle, { scale: number; onCurrent: (n:
       onMouseUp={onMouseUp}
       onPointerDown={(e) => {
         // Clic en una zona vacía: se quita la selección de elementos.
-        if ((e.target as HTMLElement).closest('.pe-item, .pe-text, .pe-image, .pe-note, .pe-handle, .pe-popover')) return
+        if ((e.target as HTMLElement).closest('.pe-item, .pe-text, .pe-image, .pe-note, .pe-handle, .pe-popover, .pe-capture, .pe-forms')) return
         ed.select(null)
       }}
       tabIndex={0}

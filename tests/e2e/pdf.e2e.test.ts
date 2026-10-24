@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from 'playwright-core'
@@ -12,7 +12,7 @@ import { answerOpenDialog, answerSaveDialog, createSession, hasCount, hasText, o
 
 async function pdfText(bytes: Uint8Array, password?: string): Promise<string[]> {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const task = getDocument({ data: bytes.slice(), password, verbosity: 0 })
+  const task = getDocument({ data: new Uint8Array(bytes), password, verbosity: 0 })
   const doc = await task.promise
   const out: string[] = []
   for (let i = 1; i <= doc.numPages; i++) {
@@ -50,17 +50,33 @@ describe('Editor PDF', () => {
     await page.keyboard.press('Control+s')
     await hasText(page.locator('.toast-success').last(), `Guardado «${name}»`, 20000)
   }
-  const dismissToasts = () => page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()))
+  /** Cierra los avisos visibles (con su botón, nunca tocando el DOM que gestiona React). */
+  const dismissToasts = async () => {
+    const buttons = page.getByRole('button', { name: 'Cerrar aviso' })
+    for (let i = 0; i < 10 && (await buttons.count()) > 0; i++) await buttons.first().click().catch(() => undefined)
+    await hasCount(page.locator('.toast'), 0)
+  }
 
   beforeAll(async () => {
     session = await createSession('astra-pdf-')
     docs = session.docs
     ;({ app, page } = await session.launch())
+    // Los errores de la interfaz se muestran en la salida de la prueba para poder diagnosticarlos.
+    page.on('pageerror', (e) => console.log('[error de página]', e.message))
+    page.on('console', (m) => m.type() === 'error' && console.log('[consola]', m.text().slice(0, 600)))
   })
 
   afterAll(async () => {
     await quit(app)
     await session.cleanup()
+  })
+
+  // Si una prueba falla con un diálogo abierto, se cierra para que las demás no fallen en cascada.
+  beforeEach(async () => {
+    for (let i = 0; i < 3 && (await page.locator('.scrim, .tb-popover').count()) > 0; i++) {
+      await page.keyboard.press('Escape')
+      await new Promise((r) => setTimeout(r, 150))
+    }
   })
 
   it('abre el PDF con miniaturas y barra de herramientas', async () => {
@@ -166,7 +182,7 @@ describe('Editor PDF', () => {
     await shot('pdf-04-firma.png')
     await page.getByRole('button', { name: 'Colocar en la página' }).click()
     const box = await pageBox(1)
-    await page.mouse.click(box.x + box.width - 160, box.y + box.height - 120)
+    await page.mouse.click(box.x + box.width - 160, box.y + 620)
     await hasCount(page.locator('.pdf-page[data-page="1"] .pe-image'), 1)
     // Sin permiso explícito no se guarda en el equipo.
     expect(await page.evaluate(() => localStorage.getItem('astra.pdf.signatures'))).toBeNull()
@@ -200,11 +216,11 @@ describe('Editor PDF', () => {
     expect(text[0]).toContain('pagina 3')
     expect(text[1]).toContain('pagina 1')
     expect(text[2]).toContain('pagina 2')
-    expect(text[3].trim()).toBe('')
+    expect(text[3]!.trim()).toBe('')
     expect(doc.getPage(2).getRotation().angle).toBe(90)
     expect(await annotTypes(doc, 1)).toEqual(['FreeText', 'Highlight', 'Ink', 'Line', 'Square', 'Text'])
     const free = doc.getPage(1).node.Annots()!.asArray().map((r) => doc.context.lookup(r) as PDFDict).find((d) => d.get(PDFName.of('Subtype'))?.toString() === '/FreeText')!
-    expect((free.lookup(PDFName.of('Contents')) as { decodeText(): string }).decodeText()).toBe('Revisado por Ana Núñez')
+    expect((free.lookup(PDFName.of('Contents')) as unknown as { decodeText(): string }).decodeText()).toBe('Revisado por Ana Núñez')
     // La firma es una imagen dibujada en el contenido de la página 2 (la antigua 1).
     const xobj = (doc.getPage(1).node.Resources()!.lookup(PDFName.of('XObject')) as PDFDict).keys().map(String)
     expect(xobj.some((k) => k.startsWith('/AstraIm'))).toBe(true)
@@ -221,10 +237,10 @@ describe('Editor PDF', () => {
 
   it('numera las páginas y añade una marca de agua', async () => {
     await menu('Numerar páginas, encabezado o pie…')
-    await page.getByRole('button', { name: 'Añadir' }).click()
+    await page.getByRole('button', { name: 'Añadir', exact: true }).click()
     await menu('Marca de agua…')
     await page.getByLabel('Texto de la marca de agua').fill('BORRADOR')
-    await page.getByRole('button', { name: 'Añadir' }).click()
+    await page.getByRole('button', { name: 'Añadir', exact: true }).click()
     await page.waitForSelector('.pdf-page[data-page="1"] .pe-stamp')
     await shot('pdf-06-sellos.png')
     await dismissToasts()
@@ -248,7 +264,7 @@ describe('Editor PDF', () => {
     await answerSaveDialog(app, target)
     await page.getByRole('button', { name: 'Unir y guardar…' }).click()
     await page.waitForSelector('.pe-done')
-    await page.getByRole('button', { name: 'Cerrar' }).click()
+    await page.locator('.pe-dialog').getByRole('button', { name: 'Cerrar', exact: true }).click()
     const merged = await PDFDocument.load(await fs.readFile(target))
     expect(merged.getPageCount()).toBe(6)
     expect(Buffer.compare(await fs.readFile(path.join(docs, 'Informe.pdf')), before)).toBe(0)
@@ -262,7 +278,7 @@ describe('Editor PDF', () => {
     await answerOpenDialog(app, [out])
     await page.getByRole('button', { name: /Crear 4 archivos/ }).click()
     await hasText(page.locator('.pe-dialog'), 'Se han creado 4 archivos')
-    await page.getByRole('button', { name: 'Cerrar' }).click()
+    await page.locator('.pe-dialog').getByRole('button', { name: 'Cerrar', exact: true }).click()
     const files = (await fs.readdir(out)).sort()
     expect(files).toHaveLength(4)
     expect(files[0]).toBe('Informe (págs. 1).pdf')
@@ -423,7 +439,7 @@ describe('Editor PDF', () => {
   it('reconoce texto (OCR local) y el PDF guardado se puede buscar', async () => {
     // Imagen con texto (sin capa de texto): un «escaneo».
     const png = await page.evaluate(() => {
-      const c = document.createElement('canvas')
+      const c = (globalThis as any).document.createElement('canvas')
       c.width = 1240
       c.height = 400
       const ctx = c.getContext('2d')!
@@ -457,7 +473,7 @@ describe('Editor PDF', () => {
   it('crea un PDF a partir de imágenes', async () => {
     const pngPath = path.join(docs, 'foto.png')
     const png = await page.evaluate(() => {
-      const c = document.createElement('canvas')
+      const c = (globalThis as any).document.createElement('canvas')
       c.width = 400
       c.height = 300
       const ctx = c.getContext('2d')!
@@ -474,7 +490,7 @@ describe('Editor PDF', () => {
     await answerSaveDialog(app, target)
     await page.getByRole('button', { name: 'Crear y guardar…' }).click()
     await page.waitForSelector('.pe-done')
-    await page.getByRole('button', { name: 'Cerrar' }).click()
+    await page.locator('.pe-dialog').getByRole('button', { name: 'Cerrar', exact: true }).click()
     expect((await PDFDocument.load(await fs.readFile(target))).getPageCount()).toBe(2)
   })
 
@@ -495,7 +511,7 @@ describe('Editor PDF', () => {
     await page.getByRole('button', { name: /Procesar 2 archivos/ }).click()
     await hasText(page.locator('.pe-report'), 'Se han guardado 2 archivos')
     await shot('pdf-14-lote.png')
-    await page.getByRole('button', { name: 'Cerrar' }).click()
+    await page.locator('.pe-dialog').getByRole('button', { name: 'Cerrar', exact: true }).click()
     const res = await PDFDocument.load(await fs.readFile(path.join(out, 'Lote A (procesado).pdf')))
     expect(res.getPage(0).getRotation().angle).toBe(90)
     expect((await pdfText(await fs.readFile(path.join(out, 'Lote B (procesado).pdf'))))[0]).toContain('COPIA')

@@ -56,7 +56,8 @@ export function PageGrid({
     } else {
       setSelection([inst.id])
       anchor.current = inst.id
-      onOpen(i + 1)
+      // En la barra lateral un clic va a la página; en «Organizar» hace falta doble clic.
+      if (variant === 'sidebar') onOpen(i + 1)
     }
   }
 
@@ -68,7 +69,7 @@ export function PageGrid({
     <div className={variant === 'sidebar' ? 'pdf-thumbs' : 'pe-organizer'} ref={root}>
       {!readOnly && (
         <div className="pe-pagebar" role="toolbar" aria-label="Organizar páginas">
-          {variant === 'grid' && <span className="pe-pagebar-label">{has ? `${ids.length} ${ids.length === 1 ? 'página seleccionada' : 'páginas seleccionadas'}` : 'Selecciona páginas (Ctrl o Mayús para varias) o arrástralas para reordenar'}</span>}
+          {variant === 'grid' && <span className="pe-pagebar-label">{has ? `${ids.length} ${ids.length === 1 ? 'página seleccionada' : 'páginas seleccionadas'}` : 'Clic para seleccionar (Ctrl o Mayús para varias), arrastrar para reordenar, doble clic para ir a la página'}</span>}
           <button type="button" className="tb-btn" disabled={!has} onClick={() => actions.rotate(ids, -90)} title="Girar a la izquierda" aria-label="Girar a la izquierda">
             <RotateCcw size={15} />
           </button>
@@ -126,6 +127,7 @@ export function PageGrid({
             dropBefore={dropAt === i}
             dropAfter={dropAt === pages.length && i === pages.length - 1}
             onClick={(e) => click(e, inst, i)}
+            onDoubleClick={() => onOpen(i + 1)}
             onDragStart={(e) => {
               if (readOnly) return e.preventDefault()
               const moving = sel.has(inst.id) ? selection : [inst.id]
@@ -166,6 +168,7 @@ function Thumb({
   dropBefore,
   dropAfter,
   onClick,
+  onDoubleClick,
   onDragStart,
   onDragOver,
   onDragEnd,
@@ -180,6 +183,7 @@ function Thumb({
   dropBefore: boolean
   dropAfter: boolean
   onClick: (e: React.MouseEvent) => void
+  onDoubleClick: () => void
   onDragStart: (e: React.DragEvent) => void
   onDragOver: (e: React.DragEvent) => void
   onDragEnd: () => void
@@ -226,6 +230,7 @@ function Thumb({
       aria-label={`Página ${number}`}
       draggable
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}

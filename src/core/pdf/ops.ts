@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream, extractPageContents, type PDFRef } from '@cantoo/pdf-lib'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef, decodePDFRawStream, extractPageContents } from '@cantoo/pdf-lib'
 import { takeAstraItems } from './annotations'
 import { buildDocument, embedImage, finish } from './build'
 import { encryptionInfo, openPdf } from './lowlevel'
@@ -116,10 +116,16 @@ export async function compressPdf(bytes: Uint8Array, recompress?: Recompressor, 
   let reduced = 0
   if (recompress) {
     const seen: [PDFRef, PDFRawStream][] = []
+    const masks = new Set<string>()
     for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
-      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype'))?.toString() === '/Image') seen.push([ref, obj])
+      if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue
+      seen.push([ref, obj])
+      const sm = obj.dict.get(PDFName.of('SMask'))
+      if (sm instanceof PDFRef) masks.add(sm.tag)
     }
     for (const [ref, stream] of seen) {
+      // Las máscaras de transparencia no cuentan como imágenes (se dejan tal cual).
+      if (masks.has(ref.tag)) continue
       found++
       const cand = candidate(doc, stream)
       if (!cand) continue
