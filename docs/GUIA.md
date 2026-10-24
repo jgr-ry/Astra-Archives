@@ -20,6 +20,10 @@ presentaciones y PDF. Todo se procesa en tu equipo: no necesita cuenta ni conexi
   se pregunta antes de reemplazarlo.
 - **Recuperación**: mientras hay cambios sin guardar se hacen copias automáticas; si la
   aplicación se cierra de forma inesperada, al volver a abrirla te ofrece recuperarlas.
+- **Pestañas**: cuando hay muchas se desplazan con la rueda y la flecha de la derecha muestra la
+  lista de todas. Con el botón derecho: cerrar, cerrar las demás, las de la derecha o todas.
+- **Más espacio**: el botón de la izquierda de la barra de pestañas oculta o muestra la barra
+  lateral.
 - **Atajos**: F1 muestra todos los atajos de teclado.
 
 ## Documentos (.docx)

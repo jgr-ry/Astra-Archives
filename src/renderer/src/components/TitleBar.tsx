@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, Home, Search, X } from 'lucide-react'
+import { ChevronDown, Home, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
+import { setSidebarHidden, useSidebarHidden } from '../lib/sidebar'
 import { useStore } from '../state/store'
 import { KindIcon } from './art'
 import { Menu, type MenuEntry } from './Menu'
@@ -8,6 +9,7 @@ export function TitleBar() {
   const { state, actions } = useStore()
   const activeTab = state.view.type === 'tab' ? state.view.id : null
   const onHomeSide = !activeTab
+  const sidebarHidden = useSidebarHidden()
   const listRef = useRef<HTMLDivElement>(null)
   const [overflow, setOverflow] = useState(false)
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuEntry[]; label: string } | null>(null)
@@ -45,6 +47,15 @@ export function TitleBar() {
 
   return (
     <header className="titlebar">
+      <button
+        className="tab-list sidebar-toggle"
+        aria-label={sidebarHidden ? 'Mostrar la barra lateral' : 'Ocultar la barra lateral'}
+        aria-pressed={!sidebarHidden}
+        title={sidebarHidden ? 'Mostrar la barra lateral' : 'Ocultar la barra lateral'}
+        onClick={() => setSidebarHidden(!sidebarHidden)}
+      >
+        {sidebarHidden ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+      </button>
       <button
         className="tab tab-home"
         aria-selected={onHomeSide}

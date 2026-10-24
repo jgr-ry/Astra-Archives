@@ -149,4 +149,14 @@ describe('Astra Archives (aplicación completa)', () => {
     const res = await page.evaluate((p) => (globalThis as any).astra.files.readBytes(p), secret)
     expect(res).toMatchObject({ ok: false, error: { code: 'access-denied' } })
   })
+
+  it('la barra lateral se oculta y se vuelve a mostrar, y lo recuerda', async () => {
+    await page.getByRole('button', { name: 'Ocultar la barra lateral' }).click()
+    await hasCount(page.locator('.sidebar'), 0)
+    await page.reload()
+    await page.waitForSelector('.shell')
+    await hasCount(page.locator('.sidebar'), 0)
+    await page.getByRole('button', { name: 'Mostrar la barra lateral' }).click()
+    await hasCount(page.locator('.sidebar'), 1)
+  })
 })

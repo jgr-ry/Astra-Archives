@@ -144,6 +144,12 @@ button {
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
+.shell.sidebar-hidden {
+  grid-template-columns: 1fr;
+}
+.shell.sidebar-hidden .main {
+  border-left: 0;
+}
 
 .main {
   display: grid;

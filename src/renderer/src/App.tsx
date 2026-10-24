@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useStore } from './state/store'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
+import { useSidebarHidden } from './lib/sidebar'
 import { RenameDialog, Toasts, TrashDialog } from './components/Dialogs'
 import { SearchPalette } from './components/SearchPalette'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -149,11 +150,12 @@ export function App() {
   useAppearance()
   useShortcuts()
   useFileDrop()
+  const sidebarHidden = useSidebarHidden()
   if (!state.ready) return null
   const d = state.dialog
   return (
-    <div className="shell">
-      <Sidebar />
+    <div className={`shell${sidebarHidden ? ' sidebar-hidden' : ''}`}>
+      {!sidebarHidden && <Sidebar />}
       <div className="main">
         <TitleBar />
         <main className="content">
