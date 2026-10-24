@@ -6,7 +6,7 @@ import { PDFDocument } from '@cantoo/pdf-lib'
 import { DOCUMENT_TEMPLATES } from '@core/documents/templates'
 import { readDocx } from '@core/documents/docx-read'
 import { textOf, walk, type PMNode } from '@core/documents/model'
-import { answerOpenDialog, answerSaveDialog, createSession, hasText, openFile, quit, shots, until } from './helpers'
+import { answerOpenDialog, answerSaveDialog, createSession, hasText, openFile, quit, shots, until, view } from './helpers'
 
 /**
  * Editor de documentos de principio a fin: abrir un DOCX real, escribir con formato, tablas y listas,
@@ -19,8 +19,8 @@ describe('Documentos', () => {
   let page: Page
   let docPath: string
 
-  const editor = () => page.locator('.de-doc .ProseMirror')
-  const pagesLabel = async () => (await page.locator('[data-testid="doc-pages"]').textContent()) ?? ''
+  const editor = () => view(page).locator('.de-doc .ProseMirror')
+  const pagesLabel = async () => (await view(page).locator('[data-testid="doc-pages"]').textContent()) ?? ''
   const totalPages = async () => Number((await pagesLabel()).match(/de (\d+)/)?.[1] ?? 0)
 
   async function saved(): Promise<PMNode> {
@@ -35,7 +35,7 @@ describe('Documentos', () => {
     await fs.writeFile(docPath, await tpl.build())
     ;({ app, page } = await session.launch())
     await openFile(app, page, docPath)
-    await page.waitForSelector('.de-doc .ProseMirror .de-section', { timeout: 20000 })
+    await view(page).locator('.de-doc .ProseMirror .de-section').waitFor({ timeout: 20000 })
   })
 
   afterAll(async () => {
@@ -49,7 +49,7 @@ describe('Documentos', () => {
     expect(await editor().locator('p[data-style="Title"]').count()).toBe(1)
     expect(await editor().locator('p[data-style="Heading1"]').count()).toBeGreaterThan(0)
     // Las plantillas propias no deben avisar de aproximaciones.
-    expect(await page.locator('.de-notice').count()).toBe(0)
+    expect(await view(page).locator('.de-notice').count()).toBe(0)
   })
 
   it('escribe con formato, lista y tabla y marca el documento como modificado', async () => {
@@ -87,7 +87,7 @@ describe('Documentos', () => {
       await page.keyboard.press('Enter')
     }
     await until('más páginas', async () => (await totalPages()) > before, 10000)
-    await page.locator('.de-pb').first().scrollIntoViewIfNeeded()
+    await view(page).locator('.de-pb').first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(shots, 'documentos-salto-pagina.png') })
     // El texto sigue después de la tabla, no dentro de ella.
     expect(await editor().locator('table p', { hasText: 'Párrafo 1.' }).count()).toBe(0)
@@ -130,11 +130,11 @@ describe('Documentos', () => {
     await page.keyboard.press('Control+h')
     await page.getByRole('textbox', { name: 'Buscar', exact: true }).fill('Lorem ipsum')
     await page.screenshot({ path: path.join(shots, 'documentos-buscar.png') })
-    await hasText(page.locator('.de-find-count'), 'de 45')
+    await hasText(view(page).locator('.de-find-count'), 'de 45')
     await page.getByRole('textbox', { name: 'Reemplazar por' }).fill('Texto de prueba')
     await page.getByRole('button', { name: 'Reemplazar todo' }).click()
     await hasText(page.locator('.toast-success'), '45 reemplazos')
-    await hasText(page.locator('.de-find-count'), 'Sin resultados')
+    await hasText(view(page).locator('.de-find-count'), 'Sin resultados')
     await page.screenshot({ path: path.join(shots, 'documentos-buscar.png') })
     await page.getByRole('button', { name: 'Cerrar búsqueda' }).click()
   })
@@ -146,19 +146,19 @@ describe('Documentos', () => {
     await page.locator('.tb-menu button', { hasText: 'Comentario' }).click()
     await page.getByRole('textbox', { name: 'Comentario' }).fill('Revisar esta frase')
     await page.getByRole('button', { name: 'Comentar' }).click()
-    await hasText(page.locator('.de-panel .de-card'), 'Revisar esta frase')
+    await hasText(view(page).locator('.de-panel .de-card'), 'Revisar esta frase')
     expect(await editor().locator('.de-comment').count()).toBeGreaterThan(0)
   })
 
   it('con el control de cambios, lo escrito queda marcado y se puede aceptar', async () => {
     await page.getByRole('button', { name: 'Activar el control de cambios' }).click()
-    await hasText(page.locator('.sb'), 'Control de cambios activado')
+    await hasText(view(page).locator('.sb'), 'Control de cambios activado')
     await editor().locator('p', { hasText: 'Segundo punto' }).click()
     await page.keyboard.press('End')
     await page.keyboard.type(' añadido')
     await until('inserción marcada', async () => (await editor().locator('ins.de-ins').count()) > 0)
-    await page.locator('.de-panel [role="tab"]', { hasText: 'Cambios' }).click()
-    await hasText(page.locator('.de-panel .de-change'), 'añadido')
+    await view(page).locator('.de-panel [role="tab"]', { hasText: 'Cambios' }).click()
+    await hasText(view(page).locator('.de-panel .de-change'), 'añadido')
     await page.screenshot({ path: path.join(shots, 'documentos-revision.png') })
     await page.getByRole('button', { name: 'Aceptar todo' }).click()
     await until('sin marcas', async () => (await editor().locator('ins.de-ins').count()) === 0)
@@ -175,8 +175,8 @@ describe('Documentos', () => {
     await page.keyboard.press('Control+w')
     await answerOpenDialog(app, [docPath])
     await openFile(app, page, docPath)
-    await page.waitForSelector('.de-doc .ProseMirror .de-section', { timeout: 20000 })
-    await hasText(page.locator('.de-panel .de-card'), 'Revisar esta frase')
+    await view(page).locator('.de-doc .ProseMirror .de-section').waitFor({ timeout: 20000 })
+    await hasText(view(page).locator('.de-panel .de-card'), 'Revisar esta frase')
     expect(await editor().locator('p', { hasText: 'Segundo punto añadido' }).count()).toBe(1)
   })
 
@@ -202,7 +202,8 @@ describe('Documentos', () => {
     await page.locator('.tb-menu button', { hasText: 'Nota al pie' }).click()
     const note = page.getByRole('textbox', { name: 'Nota 1' })
     await until('nota con foco', async () => await note.evaluate((el) => el === el.ownerDocument.activeElement))
-    await page.keyboard.type('Fuente: datos internos.')
+    await note.fill('Fuente: datos internos.')
+    await until('nota guardada en el documento', async () => (await note.inputValue()) === 'Fuente: datos internos.')
     expect(await editor().locator('sup.de-fn-live').count()).toBe(1)
   })
 

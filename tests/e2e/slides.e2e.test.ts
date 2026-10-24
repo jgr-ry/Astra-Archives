@@ -7,7 +7,7 @@ import { SLIDE_TEMPLATES } from '@core/slides/templates'
 import { readPptx } from '@core/slides/pptx-read'
 import { bodyText, type ChartElement, type Presentation, type ShapeElement, type TableElement } from '@core/slides/model'
 import PptxGenJS from 'pptxgenjs'
-import { answerOpenDialog, answerSaveDialog, createSession, hasText, openFile, quit, shots, until } from './helpers'
+import { answerOpenDialog, answerSaveDialog, createSession, hasText, openFile, quit, shots, until, view } from './helpers'
 
 /**
  * Editor de presentaciones de principio a fin: abrir un PPTX real, editar texto, añadir
@@ -20,9 +20,9 @@ describe('Presentaciones', () => {
   let page: Page
   let deckPath: string
 
-  const canvas = () => page.locator('[data-testid="slide-canvas"]')
-  const thumbs = () => page.locator('.sx-thumb')
-  const countLabel = async () => (await page.locator('[data-testid="slide-count"]').textContent()) ?? ''
+  const canvas = () => view(page).locator('[data-testid="slide-canvas"]')
+  const thumbs = () => view(page).locator('.sx-thumb')
+  const countLabel = async () => (await view(page).locator('[data-testid="slide-count"]').textContent()) ?? ''
   const saved = async (): Promise<Presentation> => (await readPptx(new Uint8Array(await fs.readFile(deckPath)))).pres
 
   /** Centro (en pantalla) de un elemento del lienzo. */
@@ -39,7 +39,7 @@ describe('Presentaciones', () => {
     await fs.writeFile(deckPath, await tpl.build())
     ;({ app, page } = await session.launch())
     await openFile(app, page, deckPath)
-    await page.waitForSelector('[data-testid="slide-canvas"] .sl', { timeout: 20000 })
+    await view(page).locator('[data-testid="slide-canvas"] .sl').waitFor({ timeout: 20000 })
   })
 
   afterAll(async () => {
@@ -53,7 +53,7 @@ describe('Presentaciones', () => {
     expect(await countLabel()).toBe(`Diapositiva 1 de ${n}`)
     await hasText(canvas(), 'Nombre del proyecto')
     // Las plantillas propias no deben avisar de pérdidas.
-    expect(await page.locator('.sx-notice').count()).toBe(0)
+    expect(await view(page).locator('.sx-notice').count()).toBe(0)
     await page.screenshot({ path: path.join(shots, 'presentaciones-abierto.png') })
   })
 
@@ -101,7 +101,7 @@ describe('Presentaciones', () => {
     await page.getByRole('tab', { name: 'Insertar' }).click()
     await page.getByRole('button', { name: 'Formas' }).click()
     await page.getByRole('menuitem', { name: 'Elipse' }).click()
-    const handles = page.locator('.sx-handles')
+    const handles = view(page).locator('.sx-handles')
     await until('forma elegida', async () => (await handles.count()) === 1)
     const b0 = (await handles.boundingBox())!
     // Mover arrastrando.
@@ -112,7 +112,7 @@ describe('Presentaciones', () => {
     const b1 = (await handles.boundingBox())!
     expect(b1.x - b0.x).toBeGreaterThan(40)
     // Redimensionar con el tirador inferior derecho.
-    const se = (await page.locator('.sx-h-se').boundingBox())!
+    const se = (await view(page).locator('.sx-h-se').boundingBox())!
     await page.mouse.move(se.x + se.width / 2, se.y + se.height / 2)
     await page.mouse.down()
     await page.mouse.move(se.x + 50, se.y + 30, { steps: 5 })
@@ -120,7 +120,7 @@ describe('Presentaciones', () => {
     const b2 = (await handles.boundingBox())!
     expect(b2.width).toBeGreaterThan(b1.width + 30)
     // Girar con el tirador de giro.
-    const rot = (await page.locator('.sx-rot').boundingBox())!
+    const rot = (await view(page).locator('.sx-rot').boundingBox())!
     await page.mouse.move(rot.x + rot.width / 2, rot.y + rot.height / 2)
     await page.mouse.down()
     await page.mouse.move(b2.x + b2.width + 80, b2.y + b2.height / 2, { steps: 6 })
@@ -151,7 +151,7 @@ describe('Presentaciones', () => {
   it('copia, pega y duplica elementos', async () => {
     const shapes = () => canvas().locator('.se path')
     const n = await shapes().count()
-    const handles = page.locator('.sx-handles')
+    const handles = view(page).locator('.sx-handles')
     await until('sigue elegida', async () => (await handles.count()) === 1)
     await page.keyboard.press('Control+c')
     await page.keyboard.press('Control+v')
@@ -281,7 +281,7 @@ describe('Presentaciones', () => {
   it('cambia el tema y la transición de la diapositiva', async () => {
     await page.getByRole('tab', { name: 'Diseño' }).click()
     await page.getByRole('radio', { name: 'Tema Medianoche' }).click()
-    await hasText(page.locator('.sb'), 'Tema: Medianoche')
+    await hasText(view(page).locator('.sb'), 'Tema: Medianoche')
     await page.getByRole('tab', { name: 'Transiciones' }).click()
     await page.getByRole('radio', { name: 'Desvanecer' }).click()
     await until('transición marcada', async () => (await page.getByRole('radio', { name: 'Desvanecer' }).getAttribute('aria-checked')) === 'true')
@@ -352,7 +352,7 @@ describe('Presentaciones', () => {
   it('el modo presentación se abre con F5, avanza y se cierra con Esc', async () => {
     await thumbs().first().click()
     await page.keyboard.press('F5')
-    const show = page.locator('[data-testid="slideshow"]')
+    const show = view(page).locator('[data-testid="slideshow"]')
     await until('presentación', async () => (await show.count()) === 1)
     await hasText(show, 'Proyecto Atlas')
     await page.screenshot({ path: path.join(shots, 'presentaciones-modo-presentacion.png') })
@@ -370,9 +370,9 @@ describe('Presentaciones', () => {
 
   it('la vista del moderador muestra las notas, la siguiente diapositiva y el cronómetro', async () => {
     await page.keyboard.press('Alt+F5')
-    const show = page.locator('[data-testid="slideshow"]')
+    const show = view(page).locator('[data-testid="slideshow"]')
     await until('vista del moderador', async () => (await show.count()) === 1)
-    await hasText(page.locator('[data-testid="presenter-notes"]'), 'Empieza por la conclusión')
+    await hasText(view(page).locator('[data-testid="presenter-notes"]'), 'Empieza por la conclusión')
     expect(await page.getByLabel('Tiempo transcurrido').textContent()).toMatch(/^\d\d:\d\d$/)
     await page.screenshot({ path: path.join(shots, 'presentaciones-moderador.png') })
     await page.keyboard.press('Escape')
@@ -387,7 +387,7 @@ describe('Presentaciones', () => {
     const file = path.join(session.docs, 'Forma libre.pptx')
     await fs.writeFile(file, (await g.write({ outputType: 'uint8array' })) as Uint8Array)
     await openFile(app, page, file)
-    const notice = page.locator('.sx-notice')
+    const notice = view(page).locator('.sx-notice')
     await until('aviso', async () => (await notice.count()) === 1, 20000)
     await hasText(notice, 'formas libres')
     await hasText(notice, 'se perderán si lo guardas')
@@ -401,10 +401,10 @@ describe('Presentaciones', () => {
     await until('miniaturas', async () => (await thumbs().count()) === 5, 20000)
     await thumbs().nth(2).click()
     await page.getByRole('tab', { name: 'Animaciones' }).click()
-    await until('números de animación', async () => (await page.locator('.sx-anim-badge').count()) === 6)
+    await until('números de animación', async () => (await view(page).locator('.sx-anim-badge').count()) === 6)
     await page.screenshot({ path: path.join(shots, 'presentaciones-animaciones.png') })
     await page.keyboard.press('Shift+F5')
-    const show = page.locator('[data-testid="slideshow"]')
+    const show = view(page).locator('[data-testid="slideshow"]')
     await until('presentación', async () => (await show.count()) === 1)
     const hidden = () => show.locator('.anim-hidden').count()
     await until('todo oculto', async () => (await hidden()) === 6)

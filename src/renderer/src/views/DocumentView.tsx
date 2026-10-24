@@ -145,10 +145,10 @@ const EDITOR_NAMES = {
   pdf: 'el editor de PDF'
 } as const
 
-export function DocumentView({ tab }: { tab: Tab }) {
+export function DocumentView({ tab, hidden = false }: { tab: Tab; hidden?: boolean }) {
   const { actions } = useStore()
   return (
-    <div className="doc-view">
+    <div className="doc-view" style={hidden ? { display: 'none' } : undefined} aria-hidden={hidden || undefined} data-tab={tab.id}>
       <DocBar tab={tab} />
       <ExternalBanner tab={tab} />
       <div className="doc-body">

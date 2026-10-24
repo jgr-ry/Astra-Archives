@@ -34,6 +34,12 @@ export const hasText = (l: Locator, t: string, timeout?: number) =>
 export const hasTheme = (p: Page, t: string) =>
   until(`tema ${t}`, async () => (await p.locator('html').getAttribute('data-theme')) === t)
 
+/**
+ * La vista del archivo activo. Las demás pestañas abiertas siguen montadas (ocultas), así que los
+ * selectores de clase de los editores deben limitarse a la vista visible.
+ */
+export const view = (p: Page) => p.locator('.doc-view:not([aria-hidden])')
+
 /** Carpeta temporal con datos de la aplicación aislados y una carpeta «Documentos». */
 export async function createSession(prefix = 'astra-e2e-') {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), prefix))

@@ -439,6 +439,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      if (!rootRef.current?.offsetParent) return
       if (show || document.querySelector('.scrim') || typingTarget(e.target) || editingRef.current) return
       const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
       const text = e.clipboardData?.getData('text/plain') ?? ''
@@ -732,7 +733,10 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
 
   /* Atajos de teclado */
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  const rootRef = useRef<HTMLDivElement>(null)
   keyRef.current = (e: KeyboardEvent) => {
+    // Con varias pestañas abiertas, solo responde la presentación visible.
+    if (!rootRef.current?.offsetParent) return
     if (show || document.querySelector('.scrim, .menu')) return
     const ctrl = e.ctrlKey || e.metaKey
     const k = e.key
@@ -898,7 +902,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   const canRedo = (textEditor ? !!editorFmt?.canRedo : false) || st.future.length > 0
 
   return (
-    <div className="sx-root">
+    <div className="sx-root" ref={rootRef}>
       <style>{SLIDE_CSS}</style>
       <Ribbon
         tab={ribbonTab}

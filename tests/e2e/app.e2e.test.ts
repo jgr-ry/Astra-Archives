@@ -11,7 +11,8 @@ import {
   hasTheme,
   quit,
   samplePdf,
-  shots
+  shots,
+  view
 } from './helpers'
 
 let work: string
@@ -47,7 +48,7 @@ describe('Astra Archives (aplicación completa)', () => {
     await answerSaveDialog(app, target)
     await page.locator('.create-tile', { hasText: 'Documento' }).click()
     await page.waitForSelector('.tab[aria-selected="true"]:has-text("Carta.docx")')
-    await hasText(page.locator('.doc-bar'), 'Carta.docx')
+    await hasText(view(page).locator('.doc-bar'), 'Carta.docx')
     const bytes = await fs.readFile(target)
     expect(bytes.subarray(0, 2).toString()).toBe('PK')
   })
@@ -62,7 +63,7 @@ describe('Astra Archives (aplicación completa)', () => {
       await page.locator('.create-tile', { hasText: label }).click()
       await page.waitForSelector(`.tab[aria-selected="true"]:has-text("${name}")`)
     }
-    await hasText(page.locator('.doc-bar'), 'Propuesta.pptx')
+    await hasText(view(page).locator('.doc-bar'), 'Propuesta.pptx')
     await hasCount(page.locator('.tab:not(.tab-home)'), 3)
   })
 
@@ -71,12 +72,12 @@ describe('Astra Archives (aplicación completa)', () => {
     await samplePdf(pdfPath, 4)
     await answerOpenDialog(app, [pdfPath])
     await page.keyboard.press('Control+o')
-    await page.waitForSelector('.pdf-page[data-page="1"] canvas', { timeout: 20000 })
-    await page.waitForSelector('.pdf-page[data-page="1"] .textLayer span')
-    expect(await page.locator('.pdf-toolbar').textContent()).toContain('de 4')
-    const text = await page.locator('.pdf-page[data-page="1"] .textLayer').textContent()
+    await view(page).locator('.pdf-page[data-page="1"] canvas').waitFor({ timeout: 20000 })
+    await view(page).locator('.pdf-page[data-page="1"] .textLayer span').first().waitFor()
+    expect(await view(page).locator('.pdf-toolbar').textContent()).toContain('de 4')
+    const text = await view(page).locator('.pdf-page[data-page="1"] .textLayer').textContent()
     expect(text).toContain('Informe trimestral')
-    await page.waitForSelector('.thumb[data-thumb="1"] canvas')
+    await view(page).locator('.thumb[data-thumb="1"] canvas').waitFor()
     await page.screenshot({ path: path.join(shots, '02-visor-pdf.png') })
 
     // Zoom y navegación
@@ -98,7 +99,7 @@ describe('Astra Archives (aplicación completa)', () => {
     await page.locator('.tab', { hasText: 'Carta.docx' }).click()
     await new Promise((r) => setTimeout(r, 300))
     await fs.appendFile(path.join(docs, 'Carta.docx'), Buffer.from([0]))
-    await hasText(page.locator('.doc-banner'), 'ha cambiado fuera', 10000)
+    await hasText(view(page).locator('.doc-banner'), 'ha cambiado fuera', 10000)
   })
 
   it('la búsqueda global encuentra archivos por nombre aproximado', async () => {

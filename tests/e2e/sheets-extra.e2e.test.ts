@@ -6,7 +6,7 @@ import { writeXlsx } from '@core/sheets/xlsx-write'
 import { readXlsx } from '@core/sheets/xlsx-read'
 import { esToEn } from '@core/sheets/formula/parser'
 import { getCell, newWorkbook, setCellRaw } from '@core/sheets/model'
-import { createSession, hasText, openFile, quit, shots, until } from './helpers'
+import { createSession, hasText, openFile, quit, shots, until, view } from './helpers'
 
 /** Hojas: fórmulas con ayuda, validación, formato condicional, formato de celdas y libros grandes. */
 describe('Hojas de cálculo: herramientas y rendimiento', () => {
@@ -50,7 +50,7 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     await fs.writeFile(file, await writeXlsx(wb))
     ;({ app, page } = await session.launch())
     await openFile(app, page, file)
-    await page.waitForSelector('.sg-canvas', { timeout: 20000 })
+    await view(page).locator('.sg-canvas').waitFor({ timeout: 20000 })
   })
 
   afterAll(async () => {
@@ -66,11 +66,11 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     expect(await bar().inputValue()).toBe('=SUMA(B2:B6)')
     await go('C2')
     await page.keyboard.type('=PROM')
-    await until('sugerencias', async () => (await page.locator('.sg-popup li').count()) > 0)
-    expect(await page.locator('.sg-popup li').first().textContent()).toBe('PROMEDIO')
+    await until('sugerencias', async () => (await view(page).locator('.sg-popup li').count()) > 0)
+    expect(await view(page).locator('.sg-popup li').first().textContent()).toBe('PROMEDIO')
     await page.keyboard.press('Tab')
     await page.keyboard.type('B2:B6')
-    await hasText(page.locator('.sg-hint'), 'PROMEDIO')
+    await hasText(view(page).locator('.sg-hint'), 'PROMEDIO')
     await page.screenshot({ path: path.join(shots, 'hojas-autocompletar.png') })
     await page.keyboard.press('Enter')
     await go('C2')
@@ -83,7 +83,7 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     await page.getByPlaceholder('Sí; No; Quizá   o   =$H$2:$H$20').fill('Aprobado; Suspenso')
     await page.getByRole('button', { name: 'Aceptar' }).click()
     await go('C3')
-    await until('botón de la lista', async () => (await page.locator('.sg-dv-btn').count()) === 1)
+    await until('botón de la lista', async () => (await view(page).locator('.sg-dv-btn').count()) === 1)
     await page.keyboard.type('Quizá')
     await page.keyboard.press('Enter')
     await hasText(page.locator('.toast-error'), 'Valor no válido')
@@ -107,7 +107,7 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
   it('formato de celdas (Ctrl 1): moneda con decimales', async () => {
     await go('B2:B6')
     await page.keyboard.press('Control+1')
-    await page.locator('.ss-format-cats').getByRole('option', { name: 'Moneda' }).click()
+    await view(page).locator('.ss-format-cats').getByRole('option', { name: 'Moneda' }).click()
     await page.getByRole('spinbutton', { name: 'Posiciones decimales' }).fill('1')
     await page.getByRole('button', { name: 'Aceptar' }).click()
     await page.keyboard.press('Control+s')
@@ -135,7 +135,7 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     await fs.writeFile(big, await writeXlsx(wb))
     const t0 = Date.now()
     await openFile(app, page, big)
-    await page.waitForSelector('.sg-canvas', { timeout: 60000 })
+    await view(page).locator('.sg-canvas').waitFor({ timeout: 60000 })
     const openMs = Date.now() - t0
     await until('foco en la hoja', () => page.evaluate(() => !!(globalThis as unknown as { document: { activeElement: { classList: { contains(c: string): boolean } } | null } }).document.activeElement?.classList.contains('sg-input')), 5000)
     // Mientras tanto la interfaz responde (la página contesta a una evaluación en poco tiempo).

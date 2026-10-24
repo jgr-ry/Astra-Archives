@@ -9,7 +9,7 @@ import { Engine } from '@core/sheets/engine'
 import { esToEn } from '@core/sheets/formula/parser'
 import { getCell, intern, newWorkbook, setCellRaw } from '@core/sheets/model'
 import { isError } from '@core/sheets/values'
-import { answerSaveDialog, createSession, hasText, openFile, quit, shots, until } from './helpers'
+import { answerSaveDialog, createSession, hasText, openFile, quit, shots, until, view } from './helpers'
 
 async function sampleBook(file: string) {
   const wb = newWorkbook()
@@ -69,7 +69,7 @@ describe('Hojas de cálculo', () => {
     await sampleBook(file)
     ;({ app, page } = await session.launch())
     await openFile(app, page, file)
-    await page.waitForSelector('.sg-canvas', { timeout: 20000 })
+    await view(page).locator('.sg-canvas').waitFor({ timeout: 20000 })
   })
 
   afterAll(async () => {
@@ -78,7 +78,7 @@ describe('Hojas de cálculo', () => {
   })
 
   it('abre un XLSX con formato, fórmulas y gráfico', async () => {
-    await until('gráfico', async () => (await page.locator('.sg-chart').count()) === 1)
+    await until('gráfico', async () => (await view(page).locator('.sg-chart').count()) === 1)
     await go('B8')
     expect(await bar().inputValue()).toBe('=SUMA(B2:B7)')
     await page.screenshot({ path: path.join(shots, 'hojas-abierto.png') })
@@ -98,8 +98,8 @@ describe('Hojas de cálculo', () => {
 
   it('selección muestra la suma en la barra de estado', async () => {
     await go('B2:B7')
-    await hasText(page.locator('[data-testid="ss-sum"]'), 'Suma')
-    const text = (await page.locator('[data-testid="ss-sum"]').textContent()) ?? ''
+    await hasText(view(page).locator('[data-testid="ss-sum"]'), 'Suma')
+    const text = (await view(page).locator('[data-testid="ss-sum"]').textContent()) ?? ''
     expect(text).toContain('10.750')
   })
 
@@ -163,7 +163,7 @@ describe('Hojas de cálculo', () => {
 
   it('inserta una fila desde el menú de la cabecera y ajusta las fórmulas', async () => {
     await go('A2')
-    const box = (await page.locator('.sg').boundingBox())!
+    const box = (await view(page).locator('.sg').boundingBox())!
     await page.mouse.click(box.x + 12, box.y + 22 + 2 * 20 + 10, { button: 'right' })
     await page.getByRole('menuitem', { name: 'Insertar fila encima' }).click()
     await go('B9')
@@ -173,23 +173,23 @@ describe('Hojas de cálculo', () => {
   it('filtra con el botón del encabezado', async () => {
     await go('A1:E9')
     await page.keyboard.press('Control+Shift+L')
-    const box = (await page.locator('.sg').boundingBox())!
+    const box = (await view(page).locator('.sg').boundingBox())!
     await page.mouse.click(box.x + 40 + 110 - 10, box.y + 22 + 10)
-    await page.waitForSelector('.ss-filter')
-    await page.locator('.ss-filter-check', { hasText: 'Marzo' }).locator('input').uncheck()
+    await view(page).locator('.ss-filter').waitFor()
+    await view(page).locator('.ss-filter-check', { hasText: 'Marzo' }).locator('input').uncheck()
     await page.getByRole('button', { name: 'Aceptar' }).click()
     await go('A1')
-    await hasText(page.locator('.sb'), 'Filtro: 1 filas ocultas')
+    await hasText(view(page).locator('.sb'), 'Filtro: 1 filas ocultas')
     await page.screenshot({ path: path.join(shots, 'hojas-filtro.png') })
     await page.keyboard.press('Control+Shift+L')
-    await hasText(page.locator('.sb'), 'Listo')
+    await hasText(view(page).locator('.sb'), 'Listo')
   })
 
   it('inserta un gráfico a partir de la selección', async () => {
     await go('A1:B7')
     await page.getByRole('button', { name: 'Insertar gráfico' }).click()
     await page.getByRole('menuitemradio', { name: 'Líneas' }).click()
-    await until('segundo gráfico', async () => (await page.locator('.sg-chart').count()) === 2)
+    await until('segundo gráfico', async () => (await view(page).locator('.sg-chart').count()) === 2)
   })
 
   it('añade y renombra hojas', async () => {
@@ -219,7 +219,7 @@ describe('Hojas de cálculo', () => {
     await page.getByRole('button', { name: 'Inicio', exact: true }).first().click()
     await page.locator('.template-card', { hasText: 'Presupuesto mensual' }).click()
     await page.waitForSelector('.tab[aria-selected="true"]:has-text("Mi presupuesto.xlsx")', { timeout: 20000 })
-    await page.waitForSelector('.sg-canvas', { timeout: 20000 })
+    await view(page).locator('.sg-canvas').waitFor({ timeout: 20000 })
     await go('C20')
     expect(await bar().inputValue()).toBe('=C8-C18')
     await page.screenshot({ path: path.join(shots, 'hojas-plantilla.png') })
@@ -229,7 +229,7 @@ describe('Hojas de cálculo', () => {
     const csv = path.join(session.docs, 'datos.csv')
     await fs.writeFile(csv, 'Producto;Precio\r\nManzanas;1,25\r\nPeras;2,10\r\n')
     await openFile(app, page, csv)
-    await page.waitForSelector('.sg-canvas', { timeout: 20000 })
+    await view(page).locator('.sg-canvas').waitFor({ timeout: 20000 })
     await go('B4')
     await page.keyboard.type('3,5')
     await page.keyboard.press('Enter')

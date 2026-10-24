@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from 'playwright-core'
-import { answerSaveDialog, createSession, hasCount, hasText, openFile, quit, samplePdf } from './helpers'
+import { answerSaveDialog, createSession, hasCount, hasText, openFile, quit, samplePdf, view } from './helpers'
 
 /**
  * Infraestructura común de los editores: guardar, conflictos, exportar a PDF,
@@ -30,14 +30,14 @@ describe('Guardado, exportación y recuperación', () => {
   })
 
   it('Ctrl S guarda el archivo abierto', async () => {
-    await page.waitForSelector('.pdf-page[data-page="1"] canvas', { timeout: 20000 })
+    await view(page).locator('.pdf-page[data-page="1"] canvas').waitFor({ timeout: 20000 })
     await page.keyboard.press('Control+s')
     await hasText(page.locator('.toast-success'), 'Guardado «Contrato.pdf»')
   })
 
   it('si otra aplicación cambió el archivo, pregunta antes de sobrescribir', async () => {
     await fs.writeFile(pdfPath, Buffer.concat([original, Buffer.from('\n% cambio externo\n')]))
-    await hasText(page.locator('.doc-banner'), 'ha cambiado fuera', 10000)
+    await hasText(view(page).locator('.doc-banner'), 'ha cambiado fuera', 10000)
     await page.keyboard.press('Control+s')
     await page.waitForSelector('.dialog:has-text("ha cambiado en el disco")')
     await page.getByRole('button', { name: 'Reemplazar' }).click()
@@ -91,7 +91,7 @@ describe('Guardado, exportación y recuperación', () => {
     await page.getByRole('button', { name: 'Recuperar' }).click()
     await page.waitForSelector('.tab[aria-selected="true"]:has-text("Contrato.pdf") .tab-dirty')
     await page.getByRole('button', { name: 'Listo' }).click()
-    await hasText(page.locator('.doc-bar'), 'Cambios sin guardar')
+    await hasText(view(page).locator('.doc-bar'), 'Cambios sin guardar')
     await hasCount(page.locator('.tab:not(.tab-home)'), 1)
   })
 

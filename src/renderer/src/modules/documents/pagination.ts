@@ -418,6 +418,8 @@ export const Pagination = Extension.create<PaginationOptions>({
         pendingSince = 0
         frame = requestAnimationFrame(() => {
           if ((view as unknown as { isDestroyed?: boolean }).isDestroyed) return
+          // Pestaña oculta: no hay nada que medir (se mide al volver a mostrarse).
+          if (!(view.dom as HTMLElement).offsetParent) return
           const t0 = performance.now()
           const result = measure(view)
           cost = performance.now() - t0

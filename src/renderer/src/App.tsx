@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useStore } from './state/store'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
@@ -111,22 +111,37 @@ function useShortcuts() {
 function Content() {
   const { state } = useStore()
   const v = state.view
+  // Las pestañas abiertas siguen montadas aunque no se vean: al volver a una se conserva todo
+  // (cambios sin guardar, deshacer, posición, selección), como en cualquier editor de escritorio.
+  const activeTab = v.type === 'tab' ? v.id : null
+  const tabs = state.tabs.map((tab) => <DocumentView key={tab.id} tab={tab} hidden={tab.id !== activeTab} />)
+  let page: ReactNode = null
   switch (v.type) {
     case 'home':
-      return <Home />
+      page = <Home />
+      break
     case 'recents':
-      return <RecentsView />
+      page = <RecentsView />
+      break
     case 'favorites':
-      return <FavoritesView />
+      page = <FavoritesView />
+      break
     case 'kind':
-      return <KindView kind={v.kind} />
+      page = <KindView kind={v.kind} />
+      break
     case 'folder':
-      return <FolderView key={v.path} path={v.path} />
-    case 'tab': {
-      const tab = state.tabs.find((t) => t.id === v.id)
-      return tab ? <DocumentView key={tab.id} tab={tab} /> : <Home />
-    }
+      page = <FolderView key={v.path} path={v.path} />
+      break
+    case 'tab':
+      if (!state.tabs.some((t) => t.id === v.id)) page = <Home />
+      break
   }
+  return (
+    <>
+      {page}
+      {tabs}
+    </>
+  )
 }
 
 export function App() {
