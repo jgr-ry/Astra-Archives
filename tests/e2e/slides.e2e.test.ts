@@ -418,4 +418,99 @@ describe('Presentaciones', () => {
     await page.keyboard.press('Escape')
     await until('cerrada', async () => (await show.count()) === 0)
   })
+
+  const thumbLabels = async () => Promise.all((await thumbs().all()).map(async (t) => (await t.getAttribute('aria-label')) ?? ''))
+
+  it('el menú contextual de una miniatura actúa sobre esa diapositiva, no sobre la actual', async () => {
+    // Regresión: las opciones del menú usaban la diapositiva que estaba elegida antes del clic derecho.
+    await thumbs().first().click()
+    const before = await thumbLabels()
+    await thumbs().nth(3).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Eliminar diapositiva' }).click()
+    await until('una menos', async () => (await thumbs().count()) === before.length - 1)
+    const after = (await thumbLabels()).map((l) => l.replace(/^Diapositiva \d+/, ''))
+    expect(after).toEqual(before.filter((_, i) => i !== 3).map((l) => l.replace(/^Diapositiva \d+/, '')))
+    await page.keyboard.press('Control+z')
+    await until('recuperada', async () => (await thumbs().count()) === before.length)
+  })
+
+  it('tras elegir una miniatura, Supr borra la forma recién insertada y no la diapositiva', async () => {
+    // Regresión: el foco se quedaba en las miniaturas y Supr eliminaba la diapositiva entera.
+    await thumbs().last().click()
+    const n = await thumbs().count()
+    await page.getByRole('tab', { name: 'Insertar' }).click()
+    await page.getByRole('button', { name: 'Nueva diapositiva' }).first().click()
+    await page.getByRole('menuitem', { name: 'En blanco' }).click()
+    await until('diapositiva nueva', async () => (await thumbs().count()) === n + 1)
+    await thumbs().last().click()
+    await page.getByRole('button', { name: 'Formas' }).click()
+    await page.getByRole('menuitem', { name: 'Rectángulo', exact: true }).click()
+    const shapes = canvas().locator('.se:has(path)')
+    await until('forma', async () => (await shapes.count()) === 1)
+    await page.keyboard.press('Delete')
+    await until('forma borrada', async () => (await shapes.count()) === 0)
+    expect(await thumbs().count()).toBe(n + 1)
+  })
+
+  it('el menú contextual de un elemento no elegido actúa sobre ese elemento', async () => {
+    for (const name of ['Rectángulo', 'Elipse']) {
+      await page.getByRole('button', { name: 'Formas' }).click()
+      await page.getByRole('menuitem', { name, exact: true }).click()
+    }
+    // La elipse (elegida) se aparta a la derecha.
+    for (let i = 0; i < 20; i++) await page.keyboard.press('Shift+ArrowRight')
+    const shapes = canvas().locator('.se:has(path)')
+    await until('dos formas', async () => (await shapes.count()) === 2)
+    const rect = (await shapes.nth(0).boundingBox())!
+    const ell = (await shapes.nth(1).boundingBox())!
+    expect(ell.x).toBeGreaterThan(rect.x + rect.width - 10)
+    await page.mouse.click(rect.x + 20, rect.y + rect.height / 2, { button: 'right' })
+    await page.getByRole('menuitem', { name: 'Eliminar' }).click()
+    await until('una forma', async () => (await shapes.count()) === 1)
+    const left = (await shapes.first().boundingBox())!
+    expect(Math.abs(left.x - ell.x)).toBeLessThan(2)
+  })
+
+  it('Ctrl Z, tras deshacer lo escrito, quita el cuadro de texto recién insertado', async () => {
+    // Regresión: Ctrl Z dejaba de responder cuando el editor de texto no tenía nada que deshacer.
+    const els = canvas().locator('.se:not(.sx-editing)')
+    const n = await els.count()
+    await page.getByRole('button', { name: 'Cuadro de texto' }).click()
+    const editor = canvas().locator('.sx-editing .ProseMirror')
+    await until('editor de texto', async () => (await editor.count()) === 1)
+    await page.keyboard.type('Texto provisional')
+    await until('escrito', async () => ((await editor.textContent()) ?? '').includes('provisional'))
+    await page.keyboard.press('Control+z')
+    await until('texto deshecho', async () => ((await editor.textContent()) ?? '') === '')
+    await page.keyboard.press('Control+z')
+    await until('editor cerrado', async () => (await editor.count()) === 0)
+    await until('cuadro quitado', async () => (await els.count()) === n)
+    // Y Ctrl Y lo devuelve.
+    await page.keyboard.press('Control+y')
+    await until('cuadro devuelto', async () => (await els.count()) === n + 1)
+  })
+
+  it('pegar una diapositiva 16:9 en una presentación 4:3 la ajusta al tamaño', async () => {
+    await thumbs().first().click()
+    await view(page).locator('.sx-thumbs-list').focus()
+    await page.keyboard.press('Control+c')
+    const g = new PptxGenJS()
+    g.layout = 'LAYOUT_4x3'
+    g.addSlide().addText('Diapositiva 4:3', { x: 1, y: 1, w: 6, h: 1 })
+    const file = path.join(session.docs, 'Cuatro tercios.pptx')
+    await fs.writeFile(file, (await g.write({ outputType: 'uint8array' })) as Uint8Array)
+    await openFile(app, page, file)
+    await until('abierta', async () => (await thumbs().count()) === 1, 20000)
+    await view(page).locator('.sx-thumbs-list').focus()
+    await page.keyboard.press('Control+v')
+    await until('pegada', async () => (await thumbs().count()) === 2)
+    await hasText(canvas(), 'Nombre del producto')
+    const board = (await canvas().boundingBox())!
+    expect(board.width / board.height).toBeCloseTo(4 / 3, 1)
+    for (const el of await canvas().locator('.se').all()) {
+      const b = (await el.boundingBox())!
+      expect(b.x).toBeGreaterThanOrEqual(board.x - 1)
+      expect(b.x + b.width).toBeLessThanOrEqual(board.x + board.width + 1)
+    }
+  })
 })
