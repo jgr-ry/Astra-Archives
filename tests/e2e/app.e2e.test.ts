@@ -218,4 +218,18 @@ describe('Astra Archives (aplicación completa)', () => {
     await hasText(page.locator('.dialog'), 'Está abierto')
     await page.getByRole('button', { name: 'Cancelar' }).click()
   })
+
+  it('si un reciente ya no existe, el aviso permite quitarlo de la lista', async () => {
+    const gone = path.join(docs, 'Borrado.pdf')
+    await samplePdf(gone, 1)
+    await answerOpenDialog(app, [gone])
+    await page.keyboard.press('Control+o')
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Borrado.pdf")')
+    await page.keyboard.press('Control+w')
+    await fs.rm(gone)
+    await page.locator('.tab-home').click()
+    await page.locator('.file-row', { hasText: 'Borrado.pdf' }).locator('.open-area').click()
+    await page.locator('.toast-error').getByRole('button', { name: 'Quitar de recientes' }).click()
+    await hasCount(page.locator('.file-row', { hasText: 'Borrado.pdf' }), 0)
+  })
 })

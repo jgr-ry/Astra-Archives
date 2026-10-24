@@ -250,7 +250,13 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       for (const p of paths) {
         const res = await api.files.open(p)
         if (!res.ok) {
-          fail(`No se ha podido abrir «${basename(p)}»`, res.error)
+          const inLibrary = stateRef.current.library.recents.some((r) => samePath(r.path, p))
+          if (res.error.code === 'not-found' && inLibrary) {
+            toast('error', `No se ha podido abrir «${basename(p)}»`, res.error.message, {
+              label: 'Quitar de recientes',
+              run: () => void api.library.removeRecent(p)
+            })
+          } else fail(`No se ha podido abrir «${basename(p)}»`, res.error)
           continue
         }
         dispatch({ type: 'open-tab', file: res.value })
