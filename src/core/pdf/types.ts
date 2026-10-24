@@ -3,8 +3,8 @@
  * inmutable (para deshacer/rehacer) y se aplican de una vez al guardar con `buildDocument`.
  *
  * Coordenadas: siempre en el espacio de usuario de la página de origen (puntos PDF, origen
- * abajo a la izquierda), sin la rotación de la página. La interfaz convierte con el viewport de
- * pdf.js; así una anotación sigue en su sitio aunque se gire la página después.
+ * abajo a la izquierda), sin la rotación de la página. La interfaz convierte con `makeViewport`;
+ * así una anotación sigue en su sitio aunque se gire la página después.
  */
 
 export type Color = [number, number, number]
@@ -18,7 +18,7 @@ export type Quad = [number, number, number, number, number, number, number, numb
 export interface PageInst {
   /** Identificador estable de la página dentro de la sesión. */
   id: string
-  /** Índice del documento de origen (0 = el archivo abierto); -1 = página en blanco. */
+  /** Índice del documento de origen (0 = el archivo abierto, 1… = PDF insertados); -1 = página en blanco. */
   src: number
   /** Índice de la página dentro del origen (0-based). */
   index: number
@@ -26,6 +26,11 @@ export interface PageInst {
   rotate: number
   /** Tamaño de la página en blanco, en puntos. */
   size?: [number, number]
+  /**
+   * Redacción aplicada: id de la imagen (PNG) que sustituye por completo el contenido de la página.
+   * El texto, las imágenes y las anotaciones originales de esa página desaparecen del archivo.
+   */
+  raster?: string
 }
 
 interface ItemBase {
@@ -43,16 +48,21 @@ export type Item =
   | (ItemBase & { kind: 'rect' | 'ellipse'; rect: Rect; color: Color; width: number; fill: Color | null })
   | (ItemBase & { kind: 'line' | 'arrow'; from: Point; to: Point; color: Color; width: number })
   | (ItemBase & { kind: 'note'; at: Point; text: string; color: Color })
-  /** Imagen o firma visual: se dibuja en el contenido de la página. */
+  /** Imagen o firma visual: se dibuja en el contenido de la página al guardar. */
   | (ItemBase & { kind: 'image'; rect: Rect; asset: string; signature?: boolean })
-  /** «Editar texto»: tapa el área con el color de fondo y escribe encima. El original sigue en el archivo. */
-  | (ItemBase & { kind: 'cover'; rect: Rect; bg: Color; text: string; size: number; color: Color })
 
 export type ItemKind = Item['kind']
 
 export interface OcrWord {
   text: string
   rect: Rect
+}
+
+/** Texto reconocido de una página: capa invisible que hace el PDF buscable. */
+export interface OcrPage {
+  /** Rotación visual de la página al reconocerla (sentido de lectura). */
+  rot: number
+  words: OcrWord[]
 }
 
 export type StampPosition = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
@@ -73,22 +83,26 @@ export interface Stamp {
   startAt: number
 }
 
-export type FieldValue = string | boolean | string[]
-
-export interface NewField {
-  name: string
-  kind: 'text' | 'checkbox'
-  pageId: string
-  rect: Rect
+/** Marca de agua de texto, centrada en la página. */
+export interface Watermark {
+  id: string
+  text: string
+  size: number
+  color: Color
+  /** 0–1 */
+  opacity: number
+  diagonal: boolean
+  from: number
+  to: number | null
 }
+
+export type FieldValue = string | boolean | string[]
 
 export interface FormEdits {
   /** Valores por nombre completo de campo. Botones de opción: valor de exportación elegido. */
   values: Record<string, FieldValue>
-  added: NewField[]
-  /** nombre actual → nombre nuevo (solo el nombre parcial del campo terminal). */
-  renamed: Record<string, string>
-  removed: string[]
+  /** Convertir los campos en contenido fijo de la página al guardar. */
+  flatten: boolean
 }
 
 export interface MetaEdits {
@@ -119,11 +133,11 @@ export interface Security {
 export interface PdfEditState {
   pages: PageInst[]
   items: Record<string, Item[]>
-  /** Anotaciones existentes eliminadas, por página (id de pdf.js: «12R»). */
-  removedAnnots: Record<string, string[]>
+  /** Zonas marcadas para redactar que todavía no se han aplicado. */
   redactions: Record<string, Rect[]>
-  ocr: Record<string, OcrWord[]>
+  ocr: Record<string, OcrPage>
   stamps: Stamp[]
+  watermarks: Watermark[]
   forms: FormEdits
   meta: MetaEdits
   /** null = sin contraseña. */
@@ -135,7 +149,7 @@ export interface SourceDoc {
   password?: string
 }
 
-/** Imágenes usadas por elementos `image` (PNG o JPEG). */
+/** Imágenes usadas por elementos `image` y páginas redactadas (PNG o JPEG). */
 export type Assets = Record<string, Uint8Array>
 
 export const FULL_PERMISSIONS: Permissions = {
@@ -151,18 +165,18 @@ export function emptyState(pages: PageInst[]): PdfEditState {
   return {
     pages,
     items: {},
-    removedAnnots: {},
     redactions: {},
     ocr: {},
     stamps: [],
-    forms: { values: {}, added: [], renamed: {}, removed: [] },
+    watermarks: [],
+    forms: { values: {}, flatten: false },
     meta: { strip: false },
     security: null
   }
 }
 
-export function initialPages(count: number, prefix = 'p'): PageInst[] {
-  return Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, src: 0, index: i, rotate: 0 }))
+export function initialPages(count: number, prefix = 'p', src = 0): PageInst[] {
+  return Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, src, index: i, rotate: 0 }))
 }
 
 /** La primera aparición de cada página del archivo original conserva su objeto (anotaciones, campos…). */
@@ -175,4 +189,26 @@ export function originalPageIds(pages: PageInst[]): Set<string> {
     out.add(p.id)
   }
   return out
+}
+
+/** Hay algo que guardar distinto del archivo original. */
+export function hasEdits(state: PdfEditState, pageCount: number): boolean {
+  const s = state
+  const pagesSame =
+    s.pages.length === pageCount && s.pages.every((p, i) => p.src === 0 && p.index === i && p.rotate % 360 === 0 && !p.raster)
+  return (
+    !pagesSame ||
+    Object.values(s.items).some((l) => l.length > 0) ||
+    Object.values(s.redactions).some((l) => l.length > 0) ||
+    Object.keys(s.ocr).length > 0 ||
+    s.stamps.length > 0 ||
+    s.watermarks.length > 0 ||
+    Object.keys(s.forms.values).length > 0 ||
+    s.forms.flatten ||
+    s.meta.strip ||
+    s.meta.title !== undefined ||
+    s.meta.author !== undefined ||
+    s.meta.subject !== undefined ||
+    s.meta.keywords !== undefined
+  )
 }
