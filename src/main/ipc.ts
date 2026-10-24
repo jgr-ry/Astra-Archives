@@ -4,7 +4,7 @@ import path from 'node:path'
 import { IPC } from '@shared/api'
 import type { DocKind, FileFilter, FileStamp, LibraryState, PrintOptions, Settings } from '@shared/types'
 import { AstraError, attempt } from '@core/errors'
-import { atomicWrite } from '@core/files/atomic'
+import { atomicWrite, listVersions, moveVersions, readVersion } from '@core/files/atomic'
 import { createDocument, createDocumentFrom, duplicateDocument, openDocument, renameDocument } from '@core/files/documents'
 import {
   addFolder,
@@ -363,6 +363,8 @@ export function registerIpc(ctx: MainContext) {
       if (typeof newName !== 'string') throw new AstraError('invalid-name', 'Nombre no válido.')
       const to = await renameDocument(from, newName)
       grant(to)
+      // El historial de versiones acompaña al archivo renombrado.
+      await moveVersions(ctx.dirs.versions, from, to).catch(() => undefined)
       ctx.watcher.unwatch(from)
       await updateLibrary((l) => renamePath(l, from, to))
       return to
@@ -395,6 +397,11 @@ export function registerIpc(ctx: MainContext) {
       ctx.granted.delete(filePath)
       await updateLibrary((l) => forgetPath(l, filePath))
     })
+  )
+
+  ipcMain.handle(IPC.filesVersions, (_e, p: unknown) => attempt(() => listVersions(ctx.dirs.versions, granted(p))))
+  ipcMain.handle(IPC.filesVersionBytes, (_e, p: unknown, id: unknown) =>
+    attempt(() => readVersion(ctx.dirs.versions, granted(p), typeof id === 'string' ? id : ''))
   )
 
   ipcMain.handle(IPC.filesShowInFolder, (_e, p: unknown) => {

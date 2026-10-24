@@ -60,6 +60,15 @@ export interface FileStamp {
   size: number
 }
 
+/** Versión anterior de un archivo, guardada automáticamente antes de sobrescribirlo. */
+export interface FileVersion {
+  /** Nombre del archivo de la versión (identificador estable). */
+  id: string
+  /** Momento en que se guardó (ISO). */
+  savedAt: string
+  size: number
+}
+
 /** Información real extraída del archivo al abrirlo. */
 export type FileSummary =
   | { kind: 'document'; paragraphs: number; words: number; preview: string; pageSize?: { widthMm: number; heightMm: number } }

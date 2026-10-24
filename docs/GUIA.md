@@ -12,6 +12,9 @@ presentaciones y PDF. Todo se procesa en tu equipo: no necesita cuenta ni conexi
   *Recientes*, *Favoritos* o una carpeta añadida en la barra lateral, o con la búsqueda (Ctrl K).
 - **Guardar**: Ctrl S. *Guardar como* (Ctrl Mayús S) crea una copia y deja el original como
   estaba. Antes de sobrescribir se guarda una versión anterior en la carpeta de versiones.
+- **Versiones anteriores**: menú ⋯ → *Versiones anteriores…*. Cada versión se puede guardar como
+  un archivo nuevo o restaurar; al restaurar, lo que había también pasa al historial, así que se
+  puede deshacer.
 - **Exportar a PDF e imprimir**: menú *Más opciones de archivo* (⋯) o Ctrl P.
 - **Si otra aplicación cambia el archivo** mientras lo tienes abierto, se avisa y, al guardar,
   se pregunta antes de reemplazarlo.

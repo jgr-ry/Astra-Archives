@@ -5,7 +5,7 @@ import { TitleBar } from './components/TitleBar'
 import { RenameDialog, Toasts, TrashDialog } from './components/Dialogs'
 import { SearchPalette } from './components/SearchPalette'
 import { SettingsDialog } from './components/SettingsDialog'
-import { ConflictDialog, RecoveryDialog, UnsavedDialog } from './components/FileDialogs'
+import { ConflictDialog, RecoveryDialog, UnsavedDialog, VersionsDialog } from './components/FileDialogs'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { Home } from './views/Home'
 import { FavoritesView, FolderView, KindView, RecentsView } from './views/Library'
@@ -167,6 +167,7 @@ export function App() {
       {d?.type === 'unsaved' && <UnsavedDialog tabIds={d.tabIds} closingWindow={d.closingWindow} />}
       {d?.type === 'conflict' && <ConflictDialog tabId={d.tabId} />}
       {d?.type === 'recovery' && <RecoveryDialog />}
+      {d?.type === 'versions' && <VersionsDialog tabId={d.tabId} />}
       {d?.type === 'shortcuts' && <ShortcutsDialog />}
       <Toasts />
     </div>

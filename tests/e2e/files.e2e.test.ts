@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from 'playwright-core'
-import { answerOpenDialog, answerSaveDialog, createSession, hasCount, hasText, openFile, quit, samplePdf, view } from './helpers'
+import { answerOpenDialog, answerSaveDialog, createSession, hasCount, hasText, openFile, quit, samplePdf, until, view } from './helpers'
 
 /**
  * Infraestructura común de los editores: guardar, conflictos, exportar a PDF,
@@ -141,5 +141,51 @@ describe('Guardado, exportación y recuperación', () => {
     await page.getByRole('menuitem', { name: 'Cerrar las demás' }).click()
     await hasCount(page.locator('.tab:not(.tab-home)'), 1)
     await hasCount(page.getByRole('button', { name: 'Todas las pestañas' }), 0)
+  })
+
+  it('el historial de versiones permite restaurar una versión anterior y guardarla como copia', async () => {
+    const target = path.join(session.docs, 'Historial.docx')
+    await page.locator('.tab-home').click()
+    await answerSaveDialog(app, target)
+    await page.locator('.create-tile', { hasText: 'Documento' }).click()
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Historial.docx")')
+    const editor = view(page).locator('.ProseMirror')
+    await editor.click()
+    await page.keyboard.type('Primera redacción')
+    await page.keyboard.press('Control+s')
+    await hasText(view(page).locator('.doc-bar'), 'Guardado')
+    await page.keyboard.type(' y un añadido')
+    await page.keyboard.press('Control+s')
+    await until('guardado', async () => !(await view(page).locator('.tab-dirty').count()) && (await view(page).locator('.doc-bar').textContent())!.includes('Guardado'))
+
+    await view(page).getByRole('button', { name: 'Más opciones de archivo' }).click()
+    await page.getByRole('menuitem', { name: 'Versiones anteriores…' }).click()
+    const rows = page.locator('.versions-list li')
+    await hasCount(rows, 2)
+
+    // Guardar una copia no toca el original y abre la copia.
+    const copy = path.join(session.docs, 'Historial (copia).docx')
+    await answerSaveDialog(app, copy)
+    await rows.first().getByRole('button', { name: 'Guardar copia…' }).click()
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Historial (copia).docx")')
+    await hasText(view(page).locator('.ProseMirror'), 'Primera redacción')
+    expect((await view(page).locator('.ProseMirror').textContent()) ?? '').not.toContain('añadido')
+
+    // Restaurar sustituye el archivo, previa confirmación.
+    await page.locator('.tab', { hasText: 'Historial.docx' }).first().click()
+    await view(page).getByRole('button', { name: 'Más opciones de archivo' }).click()
+    await page.getByRole('menuitem', { name: 'Versiones anteriores…' }).click()
+    await rows.first().getByRole('button', { name: 'Restaurar' }).click()
+    await page.getByRole('button', { name: 'Sustituir el archivo' }).click()
+    await hasText(page.locator('.toast'), 'Restaurada la versión')
+    await until('contenido restaurado', async () => {
+      const t = (await view(page).locator('.ProseMirror').textContent()) ?? ''
+      return t.includes('Primera redacción') && !t.includes('añadido')
+    })
+    // Lo que había antes de restaurar también queda en el historial.
+    await view(page).getByRole('button', { name: 'Más opciones de archivo' }).click()
+    await page.getByRole('menuitem', { name: 'Versiones anteriores…' }).click()
+    await hasCount(rows, 3)
+    await page.getByRole('button', { name: 'Listo' }).click()
   })
 })

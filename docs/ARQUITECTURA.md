@@ -88,7 +88,9 @@ cambios, historial de deshacer ni posición. La lectura y la escritura de los fo
   renombra sobre el original. Si algo falla, el original queda intacto. Reintenta ante bloqueos
   breves del antivirus de Windows.
 - **Versiones**: antes de sobrescribir se guarda una copia en
-  `%APPDATA%/Astra Archives/versiones` (por defecto las 10 últimas).
+  `%APPDATA%/Astra Archives/versiones` (por defecto las 10 últimas). Se consultan desde el menú
+  del archivo (*Versiones anteriores…*): guardar una como copia o restaurarla (el contenido que
+  había pasa también al historial). Al renombrar, el historial acompaña al archivo.
 - **Conflictos**: al guardar se compara la huella (fecha y tamaño) con la que tenía el archivo al
   abrirlo; si otra aplicación lo cambió, se avisa en lugar de sobrescribir.
 - **Crear, duplicar y las plantillas nunca sobrescriben** un archivo existente.

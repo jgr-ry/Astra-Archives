@@ -8,6 +8,7 @@ import type {
   SavedFile,
   DocKind,
   FileStamp,
+  FileVersion,
   FolderFile,
   LibraryState,
   OpenedFile,
@@ -75,6 +76,9 @@ export interface AstraApi {
     openDropped(files: File[]): Promise<Result<string[]>>
     rename(path: string, newName: string): Promise<Result<string>>
     duplicate(path: string): Promise<Result<string>>
+    /** Versiones anteriores guardadas automáticamente al sobrescribir el archivo (más reciente primero). */
+    versions(path: string): Promise<Result<FileVersion[]>>
+    versionBytes(path: string, id: string): Promise<Result<Uint8Array>>
     /** Mueve a la papelera de Windows (recuperable). La interfaz pide confirmación antes. */
     trash(path: string): Promise<Result<void>>
     showInFolder(path: string): Promise<void>
@@ -139,6 +143,8 @@ export const IPC = {
   filesRename: 'files:rename',
   filesDuplicate: 'files:duplicate',
   filesTrash: 'files:trash',
+  filesVersions: 'files:versions',
+  filesVersionBytes: 'files:version-bytes',
   filesShowInFolder: 'files:show-in-folder',
   filesWatch: 'files:watch',
   filesUnwatch: 'files:unwatch',

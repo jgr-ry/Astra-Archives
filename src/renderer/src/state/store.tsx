@@ -5,11 +5,12 @@ import type {
   DocKind,
   LibraryState,
   FileStamp,
+  FileVersion,
   OpenedFile,
   RecoverySnapshot,
   Settings
 } from '@shared/types'
-import { basename, samePath } from '../lib/format'
+import { basename, samePath, versionDate } from '../lib/format'
 import type { EditorHandle, EditorServices } from '../modules/types'
 
 /**
@@ -66,6 +67,7 @@ export type DialogState =
   | { type: 'conflict'; tabId: string }
   | { type: 'recovery' }
   | { type: 'shortcuts' }
+  | { type: 'versions'; tabId: string }
 
 interface State {
   ready: boolean
@@ -312,6 +314,15 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       return true
     }
 
+    const reloadTab = async (id: string) => {
+      const tab = stateRef.current.tabs.find((t) => t.id === id)
+      if (!tab) return
+      const res = await api.files.open(tab.file.path)
+      if (!res.ok) return fail(`No se ha podido recargar «${tab.file.name}»`, res.error)
+      dispatch({ type: 'replace-tab', id, file: res.value })
+      void api.files.watch(res.value.path, res.value.stamp)
+    }
+
     const closeTabNow = (id: string) => {
       const tab = tabById(id)
       if (tab) {
@@ -502,14 +513,7 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         toast('success', `Creado «${res.value.name}»`)
       },
 
-      async reloadTab(id: string) {
-        const tab = stateRef.current.tabs.find((t) => t.id === id)
-        if (!tab) return
-        const res = await api.files.open(tab.file.path)
-        if (!res.ok) return fail(`No se ha podido recargar «${tab.file.name}»`, res.error)
-        dispatch({ type: 'replace-tab', id, file: res.value })
-        void api.files.watch(res.value.path, res.value.stamp)
-      },
+      reloadTab,
 
       /** Cierra la pestaña; si tiene cambios sin guardar, pregunta antes. */
       closeTab(id: string) {
@@ -519,6 +523,54 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
           return
         }
         closeTabNow(id)
+      },
+
+      /**
+       * Sustituye el archivo por una versión anterior. El contenido actual del disco se guarda a su
+       * vez como versión, así que la restauración también se puede deshacer.
+       */
+      async restoreVersion(tabId: string, version: FileVersion): Promise<boolean> {
+        const tab = tabById(tabId)
+        if (!tab) return false
+        const bytes = await api.files.versionBytes(tab.file.path, version.id)
+        if (!bytes.ok) {
+          fail('No se ha podido leer la versión', bytes.error)
+          return false
+        }
+        const res = await api.files.save(tab.file.path, bytes.value, tab.file.stamp)
+        if (!res.ok) {
+          fail(`No se ha podido restaurar «${tab.file.name}»`, res.error)
+          return false
+        }
+        void api.recovery.discard(tab.recoveryId)
+        await reloadTab(tabId)
+        toast('success', `Restaurada la versión de ${versionDate(version.savedAt)}`, 'La versión que había antes también se ha guardado en el historial.')
+        return true
+      },
+
+      /** Guarda una versión anterior como archivo nuevo (sin tocar el original) y la abre. */
+      async saveVersionCopy(tabId: string, version: FileVersion): Promise<boolean> {
+        const tab = tabById(tabId)
+        if (!tab) return false
+        const bytes = await api.files.versionBytes(tab.file.path, version.id)
+        if (!bytes.ok) {
+          fail('No se ha podido leer la versión', bytes.error)
+          return false
+        }
+        const f = tab.file.format
+        const stem = tab.file.name.replace(/\.[^.]+$/, '')
+        const when = versionDate(version.savedAt).replace(/[/:]/g, '-')
+        const res = await api.files.saveAs(
+          { title: 'Guardar la versión como', defaultName: `${stem} (versión del ${when}).${f.extension}`, filters: [{ name: f.label, extensions: [f.extension] }] },
+          bytes.value
+        )
+        if (!res.ok) {
+          fail('No se ha podido guardar la versión', res.error)
+          return false
+        }
+        if (!res.value) return false
+        await openPaths([res.value.path])
+        return true
       },
 
       /** Cierra varias pestañas; las que tienen cambios sin guardar se preguntan juntas. */

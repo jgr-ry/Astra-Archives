@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { FileVersion } from '@shared/types'
 import { useStore } from '../state/store'
-import { relativeDate } from '../lib/format'
+import { fileSize, relativeDate, versionDate } from '../lib/format'
 import { KindIcon } from './art'
 import { Modal } from './Dialogs'
 
@@ -142,6 +143,118 @@ export function RecoveryDialog() {
         <div className="dialog-actions">
           <button className="btn btn-primary" onClick={close}>
             {state.recovery.length ? 'Decidir más tarde' : 'Listo'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * Historial de versiones de un archivo: las copias que se guardan automáticamente cada vez que se
+ * sobrescribe. Se puede guardar una versión como archivo nuevo o restaurarla (con confirmación;
+ * lo que había antes también pasa al historial).
+ */
+export function VersionsDialog({ tabId }: { tabId: string }) {
+  const { state, actions } = useStore()
+  const tab = state.tabs.find((t) => t.id === tabId)
+  const [list, setList] = useState<FileVersion[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const close = () => actions.setDialog(null)
+  const path = tab?.file.path
+
+  useEffect(() => {
+    if (!path) return
+    let alive = true
+    void window.astra.files.versions(path).then((res) => {
+      if (!alive) return
+      if (res.ok) setList(res.value)
+      else setError(res.error.message)
+    })
+    return () => {
+      alive = false
+    }
+  }, [path, tab?.file.stamp.mtimeMs])
+
+  if (!tab) return null
+  return (
+    <Modal onClose={close} label="Versiones anteriores">
+      <div className="dialog" style={{ width: 'min(560px, calc(100vw - 32px))' }}>
+        <h2>Versiones anteriores de «{tab.file.name}»</h2>
+        <p>
+          Cada vez que guardas encima del archivo, Astra Archives conserva una copia de lo que había
+          {state.settings ? ` (las ${state.settings.versionsToKeep} últimas)` : ''}.
+        </p>
+        {tab.dirty && (
+          <p className="notice">Tienes cambios sin guardar. Guárdalos o descártalos antes de restaurar una versión.</p>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {!list && !error && <p aria-busy="true">Buscando versiones…</p>}
+        {list && list.length === 0 && <p className="versions-empty">Todavía no hay versiones anteriores de este archivo.</p>}
+        {list && list.length > 0 && (
+          <ul className="recovery-list versions-list">
+            {list.map((v) => (
+              <li key={v.id}>
+                <KindIcon kind={tab.file.format.kind} size={20} />
+                <div>
+                  <strong>{versionDate(v.savedAt)}</strong>
+                  <span>
+                    {relativeDate(v.savedAt)} · {fileSize(v.size)}
+                  </span>
+                </div>
+                {confirm === v.id ? (
+                  <>
+                    <button className="btn btn-ghost" disabled={busy} onClick={() => setConfirm(null)}>
+                      Cancelar
+                    </button>
+                    <button
+                      className="btn btn-primary"
+                      disabled={busy}
+                      autoFocus
+                      onClick={async () => {
+                        setBusy(true)
+                        const ok = await actions.restoreVersion(tab.id, v)
+                        setBusy(false)
+                        if (ok) close()
+                      }}
+                    >
+                      Sustituir el archivo
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className="btn btn-ghost"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true)
+                        const ok = await actions.saveVersionCopy(tab.id, v)
+                        setBusy(false)
+                        if (ok) close()
+                      }}
+                    >
+                      Guardar copia…
+                    </button>
+                    <button className="btn" disabled={busy || tab.dirty} onClick={() => setConfirm(v.id)}>
+                      Restaurar
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {confirm && (
+          <p className="versions-hint">
+            Restaurar sustituye el contenido actual del archivo por esa versión. Lo que hay ahora se guarda también
+            en el historial, así que podrás volver a ello.
+          </p>
+        )}
+        <div className="dialog-actions">
+          <button className="btn btn-primary" onClick={close}>
+            Listo
           </button>
         </div>
       </div>

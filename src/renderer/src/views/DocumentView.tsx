@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Download, FileDown, FolderOpen, MoreHorizontal, Printer, RefreshCw, Save, Star, X } from 'lucide-react'
+import { AlertTriangle, Download, FileDown, FolderOpen, History, MoreHorizontal, Printer, RefreshCw, Save, Star, X } from 'lucide-react'
 import { registerEditorHandle, useIsFavorite, useStore, type Tab } from '../state/store'
 import { KindIcon } from '../components/art'
 import { ErrorBoundary } from '../components/ErrorBoundary'
@@ -85,6 +85,7 @@ function DocBar({ tab }: { tab: Tab }) {
             { label: 'Exportar a PDF…', icon: <FileDown size={15} />, onSelect: () => void actions.exportPdf(tab.id) },
             { label: 'Imprimir…', icon: <Printer size={15} />, onSelect: () => void actions.print(tab.id) },
             'separator',
+            { label: 'Versiones anteriores…', icon: <History size={15} />, onSelect: () => actions.setDialog({ type: 'versions', tabId: tab.id }) },
             {
               label: fav ? 'Quitar de favoritos' : 'Añadir a favoritos',
               icon: <Star size={15} />,

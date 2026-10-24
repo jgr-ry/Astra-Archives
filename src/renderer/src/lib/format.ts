@@ -17,6 +17,14 @@ export function relativeDate(iso: string, now = new Date()): string {
   return dateFmt.format(d)
 }
 
+const fullFmt = new Intl.DateTimeFormat('es', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** «24/10/2026, 17:40»: fecha y hora completas (historial de versiones). */
+export function versionDate(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : fullFmt.format(d)
+}
+
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 ** 2) return `${numFmt.format(Math.round(bytes / 102.4) / 10)} KB`
