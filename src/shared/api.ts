@@ -34,6 +34,8 @@ export interface AstraApi {
     onCloseRequest(cb: () => void): () => void
     /** Cierra la ventana aunque haya cambios sin guardar (el usuario ya lo confirmó). */
     forceClose(): void
+    /** Pega en el elemento con el foco (evento «paste» normal), como «Pegar» del menú nativo. */
+    paste(): void
     /** Convierte HTML autocontenido en PDF con el motor de la aplicación, sin red ni JavaScript. */
     printToPdf(html: string, options?: PrintOptions): Promise<Result<Uint8Array>>
     /** Abre el diálogo de impresión de Windows para un HTML autocontenido. */
@@ -120,6 +122,7 @@ export const IPC = {
   unsavedCount: 'app:unsaved-count',
   closeRequest: 'app:close-request',
   forceClose: 'app:force-close',
+  paste: 'app:paste',
   printToPdf: 'app:print-to-pdf',
   printHtml: 'app:print-html',
   checkUpdates: 'app:check-updates',

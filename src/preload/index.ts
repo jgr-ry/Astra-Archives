@@ -16,6 +16,7 @@ const api: AstraApi = {
     setUnsavedCount: (n) => ipcRenderer.send(IPC.unsavedCount, n),
     onCloseRequest: (cb) => subscribe(IPC.closeRequest, cb),
     forceClose: () => ipcRenderer.send(IPC.forceClose),
+    paste: () => ipcRenderer.send(IPC.paste),
     printToPdf: (html, options) => ipcRenderer.invoke(IPC.printToPdf, html, options),
     printHtml: (html, options) => ipcRenderer.invoke(IPC.printHtml, html, options),
     checkForUpdates: () => ipcRenderer.invoke(IPC.checkUpdates),

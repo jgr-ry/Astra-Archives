@@ -369,7 +369,8 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         }
         return res.value
       },
-      openPaths: (paths) => openPaths(paths)
+      openPaths: (paths) => openPaths(paths),
+      paste: () => api.app.paste()
     }
 
     return {

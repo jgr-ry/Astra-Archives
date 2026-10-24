@@ -32,6 +32,11 @@ export interface EditorServices {
   printToPdf(html: string, options?: PrintOptions): Promise<Uint8Array | null>
   /** Abrir archivos en pestañas nuevas. */
   openPaths(paths: string[]): Promise<void>
+  /**
+   * Pega el portapapeles en el elemento con el foco, como «Pegar» del menú nativo: llega un evento
+   * `paste` normal. Sirve para las opciones «Pegar» de los menús propios de los editores.
+   */
+  paste(): void
 }
 
 export interface EditorProps {

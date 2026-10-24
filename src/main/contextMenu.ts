@@ -7,6 +7,11 @@ import { Menu, type BrowserWindow, type MenuItemConstructorOptions } from 'elect
  */
 export function attachContextMenu(win: BrowserWindow) {
   const wc = win.webContents
+  // En Windows y macOS se usa el corrector del sistema. En otros sistemas Chromium descargaría los
+  // diccionarios de Internet: se impide (la aplicación no se conecta a nada sin permiso).
+  if (process.platform !== 'win32' && process.platform !== 'darwin') {
+    wc.session.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/')
+  }
   wc.session.setSpellCheckerLanguages(
     wc.session.availableSpellCheckerLanguages.filter((l) => ['es-ES', 'es', 'en-US', 'ca'].includes(l)).slice(0, 3)
   )

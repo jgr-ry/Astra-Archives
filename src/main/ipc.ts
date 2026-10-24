@@ -116,6 +116,11 @@ export function registerIpc(ctx: MainContext) {
   ipcMain.on(IPC.unsavedCount, (_e, n: unknown) => {
     ctx.unsaved = typeof n === 'number' && n > 0 ? Math.floor(n) : 0
   })
+  // Pegar desde un menú propio de la interfaz: la acción la inicia el usuario y el contenido solo
+  // llega al elemento con el foco como un pegado normal (la interfaz no puede leer el portapapeles).
+  ipcMain.on(IPC.paste, (e) => {
+    if (e.sender === ctx.window()?.webContents) e.sender.paste()
+  })
   ipcMain.on(IPC.forceClose, () => {
     ctx.allowClose = true
     ctx.window()?.close()
