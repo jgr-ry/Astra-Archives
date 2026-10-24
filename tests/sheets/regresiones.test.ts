@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Book } from '../../src/core/sheets/book'
-import { editText } from '../../src/core/sheets/format'
+import ExcelJS from 'exceljs'
+import { editText, formatValue } from '../../src/core/sheets/format'
+import { readXlsx } from '../../src/core/sheets/xlsx-read'
+import { writeXlsx } from '../../src/core/sheets/xlsx-write'
 import { getCell, newWorkbook } from '../../src/core/sheets/model'
 import * as ops from '../../src/core/sheets/ops'
 import { parseA1 } from '../../src/core/sheets/address'
@@ -129,6 +132,30 @@ describe('filtro personalizado con números y fechas en español', () => {
     t.book.edit('Filtro', (tx) => ops.setAutoFilter(tx, t.sid, { r1: 0, c1: 0, r2: 3, c2: 0 }))
     t.book.edit('Filtrar', (tx) => ops.setFilterColumn(tx, t.sid, 0, { custom: { and: true, conds: [{ op: 'greaterThanOrEqual', val: '1.234,5' }] } }))
     expect([...t.sh().filteredRows]).toEqual([2])
+  })
+})
+
+describe('horas y duraciones de un XLSX', () => {
+  it('una hora sola (12:00) o una duración «[h]:mm» se leen con su número, no como una fecha del año 3799', async () => {
+    const w = new ExcelJS.Workbook()
+    const ws = w.addWorksheet('Horario')
+    const put = (ref: string, v: number, fmt: string) => {
+      ws.getCell(ref).value = v
+      ws.getCell(ref).numFmt = fmt
+    }
+    put('A1', 0.5, 'h:mm')
+    put('A2', 0.375, 'hh:mm:ss')
+    put('A3', 1.5, '[h]:mm')
+    put('A4', 46096.75, 'dd/mm/yyyy h:mm')
+    put('A5', 46096, 'dd/mm/yyyy')
+    ws.getCell('A6').value = { formula: 'SUM(A1:A3)', result: 2.375 } as never
+    const wb = await readXlsx(new Uint8Array(await w.xlsx.writeBuffer()))
+    const sh = wb.sheets[0]!
+    expect([0, 1, 2, 3, 4].map((r) => getCell(sh, r, 0)?.v)).toEqual([0.5, 0.375, 1.5, 46096.75, 46096])
+    expect(formatValue(getCell(sh, 2, 0)!.v, getCell(sh, 2, 0)!.s?.fmt).text).toBe('36:00')
+    // Y al guardar se escriben los mismos números.
+    const back = await readXlsx(await writeXlsx(wb))
+    expect([0, 1, 2, 3, 4].map((r) => getCell(back.sheets[0]!, r, 0)?.v)).toEqual([0.5, 0.375, 1.5, 46096.75, 46096])
   })
 })
 

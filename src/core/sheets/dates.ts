@@ -121,20 +121,19 @@ export function jsDateToSerial(date: Date): number {
   return s + timeToSerial(date.getHours(), date.getMinutes(), date.getSeconds() + date.getMilliseconds() / 1000)
 }
 
-/** Fecha UTC de JavaScript (como las da ExcelJS) a número de serie. */
+/**
+ * Fecha UTC de JavaScript (como las da ExcelJS) a número de serie. ExcelJS convierte el número
+ * del archivo con una fórmula lineal (25569 = 01/01/1970) y aquí se deshace exactamente: así una
+ * hora sola (0,5 = 12:00, que ExcelJS da como 30/12/1899) o una duración de «[h]:mm» vuelven a
+ * su número, y no a una fecha del año 3799. Con el sistema 1904 da la serie del sistema 1900.
+ */
 export function utcDateToSerial(date: Date): number {
-  const ms = date.getTime()
-  const days = Math.floor(ms / 86400000)
-  const frac = (ms - days * 86400000) / 86400000
-  const civil = civilFromDays(days)
-  const s = dateToSerial(civil.y, civil.m, civil.d) ?? 0
-  return s + frac
+  return 25569 + date.getTime() / 86400000
 }
 
-/** Número de serie a fecha UTC de JavaScript (para ExcelJS). */
+/** Número de serie a fecha UTC de JavaScript (para ExcelJS): inversa de `utcDateToSerial`. */
 export function serialToUtcDate(serial: number): Date {
-  const p = serialToParts(serial)
-  return new Date(Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s, p.ms))
+  return new Date(Math.round((serial - 25569) * 86400000))
 }
 
 export const MONTHS_ES = [
