@@ -98,6 +98,16 @@ export function findAll(n: XNode, name: string, out: XNode[] = []): XNode[] {
 }
 
 /** Escapa texto para escribirlo en XML. */
+/**
+ * Escapa texto para XML (y HTML). Quita además los caracteres que XML 1.0 no admite (controles
+ * como el tabulador vertical que pone PowerPoint al copiar texto, U+FFFE/U+FFFF y sustitutos
+ * sueltos): con uno solo, PowerPoint da el archivo por dañado.
+ */
 export function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return s
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }

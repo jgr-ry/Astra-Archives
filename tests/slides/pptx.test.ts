@@ -245,6 +245,25 @@ describe('PPTX: escritura y lectura', () => {
     expect(strip(twice)).toEqual(strip(once))
   })
 
+  it('nunca escribe caracteres que XML no admite (el archivo quedaría dañado para PowerPoint)', async () => {
+    // Regresión: un tabulador vertical (lo pone PowerPoint al copiar texto) u otro control pegado
+    // en un cuadro, en las notas o en un gráfico producía un XML mal formado.
+    const pres = emptyPresentation(THEMES[0]!, SIZE_16_9)
+    const s = newSlide('title-content', pres.size)
+    ;(s.elements[0] as ShapeElement).text!.paragraphs = [para('Uno\u000bdos\u0001 😀 tres\u0007\ud800')]
+    s.notes = 'nota\u000bcon control\u0002'
+    s.elements.push({ id: newId(), kind: 'chart', x: 10, y: 10, w: 300, h: 200, rot: 0, chartType: 'column', categories: ['A\u0003'], series: [{ name: 'S\u0008', values: [1] }], title: 'T\u001f', showLegend: true, showValues: false })
+    pres.slides.push(s)
+    const bytes = await writePptx(pres)
+    const zip = await JSZip.loadAsync(bytes)
+    const invalid = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    for (const name of Object.keys(zip.files).filter((n) => n.endsWith('.xml') || n.endsWith('.rels'))) expect(invalid.test(await zip.file(name)!.async('string')), name).toBe(false)
+    const back = (await readPptx(bytes)).pres.slides[0]!
+    expect(bodyText((back.elements[0] as ShapeElement).text)).toBe('Uno\ndos 😀 tres')
+    expect(back.notes).toBe('nota\ncon control')
+    expect(back.elements.find((e) => e.kind === 'chart')).toMatchObject({ categories: ['A'], title: 'T' })
+  })
+
   it('respeta el tamaño 4:3 y las presentaciones sin diapositivas', async () => {
     const p = emptyPresentation(THEMES[0]!, SIZE_4_3)
     const { pres } = await readPptx(await writePptx(p))
