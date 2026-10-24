@@ -36,6 +36,8 @@ export interface CanvasProps {
   editing: EditTarget | null
   onSelect(ids: string[]): void
   onCommit(fn: (s: Slide) => Slide, opts?: { key?: string; sel?: string[] }): void
+  /** Elementos redimensionados (los cuadros que crecen con el texto ajustan su alto). */
+  onResized?(ids: string[]): void
   onEdit(t: EditTarget | null): void
   /** Ctrl Z en el texto que se edita cuando este ya no tiene nada que deshacer. */
   onUndoOut(): void
@@ -320,6 +322,7 @@ export function Canvas(p: CanvasProps) {
     if (preview && preview.size) {
       const map = preview
       p.onCommit((sl) => ({ ...sl, elements: sl.elements.map((x) => map.get(x.id) ?? x) }))
+      if (d.mode === 'resize') p.onResized?.([...map.keys()])
     }
     setPreview(null)
   }

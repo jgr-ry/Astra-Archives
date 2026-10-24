@@ -483,6 +483,32 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
     if (!sel.length) return
     const ids = new Set(sel)
     updateSlide((s) => ({ ...s, elements: s.elements.map((e) => (ids.has(e.id) ? fn(e) : e)) }), key ? { key } : {})
+    fitTextHeights([...ids])
+  }
+
+  /**
+   * Los cuadros que crecen con el texto («grow») ajustan su alto también cuando cambia el texto
+   * sin editarlo: al estrecharlos o al cambiar el tamaño de letra o las viñetas desde la cinta.
+   * Se mide el texto ya pintado y el ajuste se suma al mismo paso de deshacer.
+   */
+  const fitTextHeights = (ids: string[]) => {
+    window.requestAnimationFrame(() => {
+      const s = live.current.slide
+      const board = rootRef.current?.querySelector('.sx-board')
+      if (!s || !board) return
+      const heights = new Map<string, number>()
+      for (const e of s.elements) {
+        if (!ids.includes(e.id) || e.kind !== 'shape' || !e.text || e.text.autofit !== 'grow' || e.rot || editingRef.current?.id === e.id) continue
+        const content = board.querySelector<HTMLElement>(`.sl [data-id="${CSS.escape(e.id)}"] .st > div`)
+        if (!content) continue
+        // scrollHeight: si el texto ya no cabe, el bloque se encoge al alto del cuadro y el resto desborda.
+        const need = Math.ceil(content.scrollHeight + e.text.insets[1] + e.text.insets[3])
+        if (Math.abs(need - e.h) >= 1) heights.set(e.id, need)
+      }
+      if (!heights.size) return
+      const sid = s.id
+      actions.commit((p) => ({ ...p, slides: p.slides.map((x) => (x.id !== sid ? x : { ...x, elements: x.elements.map((e) => (heights.has(e.id) ? { ...e, h: heights.get(e.id)! } : e)) })) }), { amend: true })
+    })
   }
   const te = () => (textEditor && !textEditor.isDestroyed ? textEditor : null)
 
@@ -984,6 +1010,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
               editing={editing}
               onSelect={(ids) => actions.select(ids)}
               onCommit={(fn, opts) => updateSlide(fn, opts)}
+              onResized={fitTextHeights}
               onEdit={setEditing}
               onUndoOut={() => undoFromText()}
               onEditor={setTextEditor}

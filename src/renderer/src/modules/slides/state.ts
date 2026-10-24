@@ -27,7 +27,7 @@ export interface DeckState {
 }
 
 type Action =
-  | { type: 'commit'; fn: (p: Presentation) => Presentation; key?: string; sel?: string[]; slideId?: string }
+  | { type: 'commit'; fn: (p: Presentation) => Presentation; key?: string; sel?: string[]; slideId?: string; amend?: boolean }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'select'; ids: string[] }
@@ -55,6 +55,11 @@ function reducer(st: DeckState, a: Action): DeckState {
       if (next === st.pres && !a.sel && !a.slideId) return st
       const index = st.pres.slides.findIndex((s) => s.id === st.slideId)
       const slideId = fixSlide(next, a.slideId ?? st.slideId, index)
+      // `amend`: completa el último cambio (p. ej. el alto de un cuadro que crece con el texto) sin crear otro paso.
+      if (a.amend) {
+        if (next === st.pres) return st
+        return { ...st, pres: next, slideId: fixSlide(next, st.slideId, index), sel: fixSel(next, st.slideId, st.sel), version: st.version + 1 }
+      }
       const coalesce = !!a.key && a.key === st.lastKey
       const past = next === st.pres || coalesce ? st.past : [...st.past, { pres: st.pres, slideId: st.slideId, sel: st.sel }].slice(-LIMIT)
       return {
@@ -116,7 +121,7 @@ export function useDeck(initial: Presentation) {
   }))
   const actions = useMemo(
     () => ({
-      commit: (fn: (p: Presentation) => Presentation, opts: { key?: string; sel?: string[]; slideId?: string } = {}) => dispatch({ type: 'commit', fn, ...opts }),
+      commit: (fn: (p: Presentation) => Presentation, opts: { key?: string; sel?: string[]; slideId?: string; amend?: boolean } = {}) => dispatch({ type: 'commit', fn, ...opts }),
       undo: () => dispatch({ type: 'undo' }),
       redo: () => dispatch({ type: 'redo' }),
       select: (ids: string[]) => dispatch({ type: 'select', ids }),

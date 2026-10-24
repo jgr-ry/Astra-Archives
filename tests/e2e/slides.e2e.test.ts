@@ -490,6 +490,36 @@ describe('Presentaciones', () => {
     await until('cuadro devuelto', async () => (await els.count()) === n + 1)
   })
 
+  it('un cuadro de texto que crece con el texto ajusta su alto al estrecharlo y al agrandar la letra', async () => {
+    // Regresión: solo se ajustaba al escribir; al estrecharlo el texto se salía del cuadro.
+    await page.getByRole('button', { name: 'Cuadro de texto' }).click()
+    const editor = canvas().locator('.sx-editing .ProseMirror')
+    await until('editor de texto', async () => (await editor.count()) === 1)
+    await page.keyboard.type('Un texto bastante largo que ocupa casi todo el ancho del cuadro de texto')
+    await page.keyboard.press('Escape')
+    await until('editor cerrado', async () => (await editor.count()) === 0)
+    const handles = view(page).locator('.sx-handles')
+    const text = canvas().locator('.se', { hasText: 'Un texto bastante largo' }).locator('.st > div')
+    const fits = async () => (await handles.boundingBox())!.height + 1 >= (await text.boundingBox())!.height
+    expect(await fits()).toBe(true)
+    const h0 = (await handles.boundingBox())!.height
+    const e = (await view(page).locator('.sx-h-e').boundingBox())!
+    await page.mouse.move(e.x + e.width / 2, e.y + e.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(e.x - 220, e.y + e.height / 2, { steps: 5 })
+    await page.mouse.up()
+    await until('más alto', async () => (await handles.boundingBox())!.height > h0 * 1.5)
+    await until('cabe al estrecharlo', fits)
+    const h1 = (await handles.boundingBox())!.height
+    await page.keyboard.press('Control+Shift+.')
+    await until('más alto con letra mayor', async () => (await handles.boundingBox())!.height > h1)
+    await until('cabe con letra mayor', fits)
+    // Ajustar el alto no añade pasos de deshacer: Ctrl Z deshace el cambio de letra y su alto.
+    await page.keyboard.press('Control+z')
+    await until('alto anterior', async () => Math.abs((await handles.boundingBox())!.height - h1) < 2)
+    await page.keyboard.press('Delete')
+  })
+
   it('el editor de datos del gráfico entiende «1.500» y su vista previa usa el fondo del tema', async () => {
     await page.getByRole('button', { name: 'Insertar gráfico' }).click()
     const dialog = page.getByRole('dialog', { name: 'Datos del gráfico' })
