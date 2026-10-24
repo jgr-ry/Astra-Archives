@@ -110,7 +110,8 @@ function wrapMark(html: string, m: PMMark, ctx: RenderCtx): string {
     case 'textStyle': {
       const st = [
         a['color'] ? `color:${a['color']}` : '',
-        a['fontFamily'] ? `font-family:${cssFont(a['fontFamily'])}` : '',
+        // Una lista de fuentes CSS (de documentos de versiones anteriores) se respeta tal cual, como en pantalla.
+        a['fontFamily'] ? `font-family:${/[,"']/.test(a['fontFamily']) ? a['fontFamily'] : cssFont(a['fontFamily'])}` : '',
         a['fontSize'] ? `font-size:${a['fontSize']}` : ''
       ]
         .filter(Boolean)

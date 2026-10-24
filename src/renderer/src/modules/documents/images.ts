@@ -1,3 +1,5 @@
+import { cssFontName, cssSizeToPt } from '@core/documents/css'
+
 /**
  * Imágenes para el documento: se incrustan como data: URI en formatos que Word admite
  * (PNG, JPEG, GIF, BMP). El resto (WebP, SVG, AVIF…) se convierte a PNG con un canvas.
@@ -84,6 +86,27 @@ export function sanitizePastedHtml(html: string): string {
   doc.querySelectorAll('script, style, meta, link, iframe, object, embed, svg').forEach((n) => n.remove())
   doc.querySelectorAll('img').forEach((img) => {
     if (!SUPPORTED_DATA_URI.test(img.getAttribute('src') ?? '')) img.remove()
+  })
+  // Tamaños en píxeles → puntos y listas de fuentes → la primera fuente: así la barra de herramientas,
+  // el PDF y el DOCX guardado muestran lo mismo que la pantalla.
+  // Se reescribe el texto del atributo (no con el CSSOM, que volvería a poner comillas).
+  doc.querySelectorAll<HTMLElement>('[style]').forEach((el) => {
+    const decls = (el.getAttribute('style') ?? '').split(';').flatMap((decl) => {
+      const i = decl.indexOf(':')
+      if (i < 0) return []
+      const prop = decl.slice(0, i).trim().toLowerCase()
+      const value = decl.slice(i + 1).trim()
+      if (prop === 'font-size' && /px$/i.test(value)) {
+        const pt = cssSizeToPt(value)
+        return pt ? [`font-size: ${pt}pt`] : []
+      }
+      if (prop === 'font-family') {
+        const name = cssFontName(value)
+        return name ? [`font-family: ${name}`] : []
+      }
+      return [decl.trim()]
+    })
+    el.setAttribute('style', decls.join('; '))
   })
   return doc.body.innerHTML
 }

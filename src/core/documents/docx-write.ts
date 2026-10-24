@@ -44,6 +44,7 @@ import {
   type StyleDef,
   type StyleId
 } from './model'
+import { cssColorToHex, cssFontName, cssSizeToPt } from './css'
 
 /**
  * Escritor de DOCX: convierte el modelo del editor en un documento de Word con la biblioteca `docx`.
@@ -56,7 +57,8 @@ type FileChild = Paragraph | Table
 
 const ptToTwips = (pt: number) => Math.round(pt * 20)
 const halfPoints = (pt: number) => Math.round(pt * 2)
-const hex = (c: string | undefined | null) => (c ? c.replace('#', '').toUpperCase() : undefined)
+/** Color en el formato de Word (6 cifras hexadecimales); los colores CSS pegados (`rgb(…)`) se convierten. */
+const hex = (c: string | undefined | null) => cssColorToHex(c)
 
 function lineSpacing(lh: string | undefined | null): { line: number; lineRule: (typeof LineRuleType)[keyof typeof LineRuleType] } | undefined {
   if (!lh) return undefined
@@ -142,7 +144,8 @@ function markAttrs(marks: PMMark[] | undefined, type: string): Record<string, un
 function runOptions(marks: PMMark[] | undefined): Omit<IRunOptions, 'children' | 'text'> {
   const ts = markAttrs(marks, 'textStyle') as { color?: string; fontFamily?: string; fontSize?: string } | undefined
   const hl = markAttrs(marks, 'highlight') as { color?: string } | undefined
-  const size = ts?.fontSize ? Number.parseFloat(ts.fontSize) : undefined
+  const size = cssSizeToPt(ts?.fontSize)
+  const fill = hl ? (hl.color ? hex(hl.color) : 'FFFF00') : undefined
   return {
     bold: markAttrs(marks, 'bold') ? true : undefined,
     italics: markAttrs(marks, 'italic') ? true : undefined,
@@ -151,9 +154,9 @@ function runOptions(marks: PMMark[] | undefined): Omit<IRunOptions, 'children' |
     superScript: markAttrs(marks, 'superscript') ? true : undefined,
     subScript: markAttrs(marks, 'subscript') ? true : undefined,
     color: hex(ts?.color),
-    font: ts?.fontFamily ?? undefined,
-    size: size && Number.isFinite(size) ? halfPoints(size) : undefined,
-    shading: hl ? { type: ShadingType.CLEAR, fill: hex(hl.color ?? '#ffff00')!, color: 'auto' } : undefined
+    font: cssFontName(ts?.fontFamily),
+    size: size ? halfPoints(size) : undefined,
+    shading: fill ? { type: ShadingType.CLEAR, fill, color: 'auto' } : undefined
   }
 }
 
@@ -374,14 +377,14 @@ function writeTable(ctx: WriteCtx, node: PMNode): Table {
           tableHeader: (row.content ?? []).every((c) => c.type === 'tableHeader') || undefined,
           children: (row.content ?? []).map((cell) => {
             const blocks = (cell.content ?? []).flatMap((b) => writeBlock(ctx, b))
-            const bg = cell.attrs?.['background'] as string | null | undefined
+            const bg = hex(cell.attrs?.['background'] as string | null | undefined)
             const cw = (cell.attrs?.['colwidth'] as number[] | null) ?? null
             return new TableCell({
               children: blocks.length ? blocks : [new Paragraph({})],
               columnSpan: Number(cell.attrs?.['colspan'] ?? 1) > 1 ? Number(cell.attrs?.['colspan']) : undefined,
               rowSpan: Number(cell.attrs?.['rowspan'] ?? 1) > 1 ? Number(cell.attrs?.['rowspan']) : undefined,
               width: cw ? { size: cw.reduce((a, b) => a + b, 0) * 15, type: WidthType.DXA } : undefined,
-              shading: bg ? { type: ShadingType.CLEAR, fill: hex(bg)!, color: 'auto' } : undefined
+              shading: bg ? { type: ShadingType.CLEAR, fill: bg, color: 'auto' } : undefined
             })
           })
         })
