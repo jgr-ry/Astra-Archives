@@ -826,51 +826,60 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   }, [])
 
   /* Menús contextuales */
+  // Las opciones del menú se ejecutan con las funciones del último render: el clic derecho cambia
+  // antes la diapositiva o la selección, y las de este render aún verían las anteriores.
+  const latest = useRef({ ops, copySelection, copySlide, pasteInternal, duplicateSelection, removeSelection, duplicateSlide, deleteSlide, newSlideAt, moveSlide })
+  latest.current = { ops, copySelection, copySlide, pasteInternal, duplicateSelection, removeSelection, duplicateSlide, deleteSlide, newSlideAt, moveSlide }
   const openCanvasMenu = (at: { x: number; y: number }, hitId: string | null) => {
     const cur = live.current
+    const L = () => latest.current
     const hit = hitId ? cur.slide?.elements.find((e) => e.id === hitId) : undefined
+    // Selección que quedará tras el clic derecho (el lienzo la cambia si el elemento no estaba elegido).
+    const after = hit && cur.slide ? (cur.st.sel.includes(hit.id) ? cur.st.sel : expandGroups(cur.slide, [hit.id])) : []
+    const units = new Set(cur.slide?.elements.filter((e) => after.includes(e.id)).map((e) => e.groupId ?? e.id)).size
     const items: MenuEntry[] = hit
       ? [
           ...(hasText(hit) && hit.kind !== 'table' ? [{ label: 'Editar texto', onSelect: () => setEditing({ id: hit.id, selectAll: true }) }] : []),
           ...(hit.kind === 'chart' ? [{ label: 'Editar datos del gráfico', onSelect: () => setChartEdit(hit.id) }] : []),
-          { label: 'Cortar', onSelect: () => copySelection(true) },
-          { label: 'Copiar', onSelect: () => copySelection(false) },
-          ...(clip ? [{ label: 'Pegar', onSelect: () => pasteInternal() }] : []),
-          { label: 'Duplicar', onSelect: duplicateSelection },
+          { label: 'Cortar', onSelect: () => L().copySelection(true) },
+          { label: 'Copiar', onSelect: () => L().copySelection(false) },
+          ...(clip ? [{ label: 'Pegar', onSelect: () => L().pasteInternal() }] : []),
+          { label: 'Duplicar', onSelect: () => L().duplicateSelection() },
           'separator',
-          { label: 'Traer al frente', onSelect: () => ops.zorder('front') },
-          { label: 'Enviar al fondo', onSelect: () => ops.zorder('back') },
-          ...(cur.st.sel.length > 1 ? [{ label: 'Agrupar', onSelect: ops.group }] : []),
-          ...(hit.groupId ? [{ label: 'Desagrupar', onSelect: ops.ungroup }] : []),
+          { label: 'Traer al frente', onSelect: () => L().ops.zorder('front') },
+          { label: 'Enviar al fondo', onSelect: () => L().ops.zorder('back') },
+          ...(units > 1 ? [{ label: 'Agrupar', onSelect: () => L().ops.group() }] : []),
+          ...(hit.groupId ? [{ label: 'Desagrupar', onSelect: () => L().ops.ungroup() }] : []),
           'separator',
-          { label: 'Eliminar', onSelect: removeSelection, danger: true }
+          { label: 'Eliminar', onSelect: () => L().removeSelection(), danger: true }
         ]
       : [
-          ...(clip ? [{ label: 'Pegar', onSelect: () => pasteInternal() }] : []),
-          { label: 'Seleccionar todo', onSelect: () => cur.slide && actions.select(cur.slide.elements.map((x) => x.id)) },
-          { label: 'Nueva diapositiva', onSelect: () => newSlideAt('title-content') },
+          ...(clip ? [{ label: 'Pegar', onSelect: () => L().pasteInternal() }] : []),
+          { label: 'Seleccionar todo', onSelect: () => live.current.slide && actions.select(live.current.slide.elements.map((x) => x.id)) },
+          { label: 'Nueva diapositiva', onSelect: () => L().newSlideAt('title-content') },
           { label: 'Notas del orador', onSelect: () => setNotesOpen(true) }
         ]
     setMenu({ at, items, label: hit ? 'Elemento' : 'Diapositiva' })
   }
   const openSlideMenu = (at: { x: number; y: number }, id: string | null) => {
+    const L = () => latest.current
     const s = id ? pres.slides.find((x) => x.id === id) : undefined
     const i = s ? pres.slides.indexOf(s) : -1
     const items: MenuEntry[] = s
       ? [
-          { label: 'Nueva diapositiva', onSelect: () => newSlideAt('title-content') },
-          { label: 'Duplicar diapositiva', onSelect: duplicateSlide },
-          { label: 'Copiar diapositiva', onSelect: () => copySlide(false) },
-          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => pasteInternal() }] : []),
-          { label: s.hidden ? 'Mostrar diapositiva' : 'Ocultar diapositiva', onSelect: ops.toggleHidden },
-          ...(i > 0 ? [{ label: 'Subir', onSelect: () => moveSlide(s.id, i - 1) }] : []),
-          ...(i < pres.slides.length - 1 ? [{ label: 'Bajar', onSelect: () => moveSlide(s.id, i + 2) }] : []),
+          { label: 'Nueva diapositiva', onSelect: () => L().newSlideAt('title-content') },
+          { label: 'Duplicar diapositiva', onSelect: () => L().duplicateSlide() },
+          { label: 'Copiar diapositiva', onSelect: () => L().copySlide(false) },
+          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => L().pasteInternal() }] : []),
+          { label: s.hidden ? 'Mostrar diapositiva' : 'Ocultar diapositiva', onSelect: () => L().ops.toggleHidden() },
+          ...(i > 0 ? [{ label: 'Subir', onSelect: () => L().moveSlide(s.id, i - 1) }] : []),
+          ...(i < pres.slides.length - 1 ? [{ label: 'Bajar', onSelect: () => L().moveSlide(s.id, i + 2) }] : []),
           'separator',
-          { label: 'Eliminar diapositiva', onSelect: deleteSlide, danger: true }
+          { label: 'Eliminar diapositiva', onSelect: () => L().deleteSlide(), danger: true }
         ]
       : [
-          { label: 'Nueva diapositiva', onSelect: () => newSlideAt('title-content') },
-          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => pasteInternal() }] : [])
+          { label: 'Nueva diapositiva', onSelect: () => L().newSlideAt('title-content') },
+          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => L().pasteInternal() }] : [])
         ]
     setMenu({ at, items, label: 'Diapositiva' })
   }
