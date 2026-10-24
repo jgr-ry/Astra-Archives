@@ -171,6 +171,14 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   const [chartEdit, setChartEdit] = useState<string | null>(null)
   const [notice, setNotice] = useState(initial.warnings.length > 0)
   const thumbsRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  /**
+   * Lleva el foco al lienzo si estaba en las miniaturas: con elementos recién insertados o pegados,
+   * Supr y las flechas deben actuar sobre ellos y no sobre la diapositiva.
+   */
+  const focusCanvas = () => {
+    if (thumbsRef.current?.contains(document.activeElement)) rootRef.current?.querySelector<HTMLElement>('.sx-stage')?.focus({ preventScroll: true })
+  }
   const servicesRef = useRef(services)
   servicesRef.current = services
   const W = slideWidth(pres)
@@ -303,6 +311,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
         (p) => ({ ...p, media: Object.keys(media).length ? { ...p.media, ...media } : p.media, slides: p.slides.map((x) => (x.id === id ? { ...x, elements: place(x.elements) } : x)) }),
         { sel: els.map((e) => e.id) }
       )
+      focusCanvas()
       if (opts.edit && els[0]) window.setTimeout(() => setEditing({ id: els[0]!.id, selectAll: true }), 0)
     },
     [actions, setEditing]
@@ -354,6 +363,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
           }),
           { sel: [first!.id] }
         )
+        focusCanvas()
       } else addElements(added, media, { replace: replaceId })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -733,7 +743,6 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
 
   /* Atajos de teclado */
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined)
-  const rootRef = useRef<HTMLDivElement>(null)
   keyRef.current = (e: KeyboardEvent) => {
     // Con varias pestañas abiertas, solo responde la presentación visible.
     if (!rootRef.current?.offsetParent) return
@@ -764,6 +773,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       if (key === 'd') return e.preventDefault(), inThumbs || !s.length ? duplicateSlide() : duplicateSelection()
       if (key === 'a') {
         e.preventDefault()
+        focusCanvas()
         if (slide) actions.select(slide.elements.map((x) => x.id))
         return
       }
