@@ -67,6 +67,22 @@ describe('comparaciones con 15 cifras significativas, como Excel', () => {
   })
 })
 
+describe('números unidos a texto con &, CONCATENAR o LARGO', () => {
+  // Antes usaban el formato General de una celda estrecha: «1,23457E+12» o «0,3333333333».
+  it.each([
+    ['A1&""', '1234567890123', { A1: 1234567890123 }],
+    ['"Ref: "&A1', 'Ref: 600123456', { A1: 600123456 }],
+    ['1/3&""', '0,333333333333333', {}],
+    ['LARGO(1/3)', 17, {}],
+    ['CONCATENAR(0,1+0,2)', '0,3', {}],
+    ['123456789012345&""', '123456789012345', {}],
+    ['1234567890123456&""', '1,23456789012346E+15', {}],
+    ['0,0001&""', '0,0001', {}],
+    ['1E-10&""', '1E-10', {}],
+    ['-2,5&""', '-2,5', {}]
+  ])('%s = %s', (f, want, data) => expect(calc(f, data as never)).toBe(want))
+})
+
 describe('restas que solo dejan error binario dan 0', () => {
   it.each([
     ['0,5-0,4-0,1', 0],

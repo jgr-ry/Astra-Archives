@@ -61,11 +61,29 @@ export function toNumber(v: Scalar): number {
   return n
 }
 
+/**
+ * Número convertido a texto dentro de una fórmula (="Total: "&A1, LARGO, CONCATENAR…): como
+ * Excel, con hasta 15 cifras significativas y sin el límite de ancho de una celda, así que
+ * 1234567890123 no pasa a «1,23457E+12» ni 1/3 pierde decimales.
+ */
+export function numberToText(n: number): string {
+  if (!Number.isFinite(n)) return formatGeneral(n)
+  const x = Number(n.toPrecision(15))
+  if (x === 0) return '0'
+  const abs = Math.abs(x)
+  if (abs >= 1e15 || abs < 1e-9) {
+    const [m, e] = x.toExponential().split('e') as [string, string]
+    const exp = Number(e)
+    return `${m.replace('.', ',')}E${exp < 0 ? '-' : '+'}${String(Math.abs(exp)).padStart(2, '0')}`
+  }
+  return String(x).replace('.', ',')
+}
+
 export function toText(v: Scalar): string {
   if (v === null) return ''
   if (typeof v === 'string') return v
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO'
-  if (typeof v === 'number') return formatGeneral(v)
+  if (typeof v === 'number') return numberToText(v)
   return fail(v)
 }
 
