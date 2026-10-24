@@ -935,7 +935,8 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   const zoomPct = Math.round((scale / PX_PER_PT) * 100)
   const stepZoom = (d: 1 | -1) => {
     const cur = scale / PX_PER_PT
-    const next = d > 0 ? (ZOOMS.find((z) => z > cur + 0.001) ?? ZOOMS[ZOOMS.length - 1]!) : ([...ZOOMS].reverse().find((z) => z < cur - 0.001) ?? ZOOMS[0]!)
+    // Un nivel a menos de un 5 % del actual (p. ej. 67 % desde «ajustar» en 66 %) no se nota: se salta.
+    const next = d > 0 ? (ZOOMS.find((z) => z > cur * 1.05) ?? ZOOMS[ZOOMS.length - 1]!) : ([...ZOOMS].reverse().find((z) => z < cur / 1.05) ?? ZOOMS[0]!)
     setZoom(next)
   }
   const centerRef = useRef<HTMLDivElement>(null)

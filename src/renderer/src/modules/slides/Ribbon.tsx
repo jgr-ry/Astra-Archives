@@ -536,7 +536,7 @@ export function Ribbon(p: RibbonProps) {
               <ToolSelect
                 label="Tamaño de diapositiva"
                 value={Math.abs(pres.size.cx / pres.size.cy - 16 / 9) < 0.02 ? '16:9' : Math.abs(pres.size.cx / pres.size.cy - 4 / 3) < 0.02 ? '4:3' : ''}
-                width={128}
+                width={150}
                 options={[
                   { value: '16:9', label: 'Panorámica 16:9' },
                   { value: '4:3', label: 'Estándar 4:3' }
