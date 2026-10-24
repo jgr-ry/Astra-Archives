@@ -8,11 +8,13 @@ import { openSource, PdfSession } from './session'
 import { PdfEditor } from './PdfEditor'
 import './pdf.css'
 
+let loadSeq = 0
+
 type Load =
   | { status: 'loading' }
   | { status: 'password'; retry: boolean }
   | { status: 'error'; message: string }
-  | { status: 'ready'; session: PdfSession; inspection: Inspection | null; password?: string; editError?: string }
+  | { status: 'ready'; session: PdfSession; inspection: Inspection | null; password?: string; editError?: string; seq: number }
 
 /**
  * Punto de entrada del módulo PDF: prepara el archivo con pdf-lib (en un worker) para editarlo
@@ -47,7 +49,8 @@ export default function Editor(props: EditorProps) {
           return
         }
         session = new PdfSession(main)
-        setLoad({ status: 'ready', session, inspection, password, editError })
+        // Cada carga (archivo cambiado fuera, recarga) estrena un editor: el estado de edición no se mezcla.
+        setLoad({ status: 'ready', session, inspection, password, editError, seq: ++loadSeq })
       } catch (err) {
         if (!alive) return
         const name = (err as { name?: string })?.name
@@ -94,7 +97,7 @@ export default function Editor(props: EditorProps) {
     )
   if (load.status === 'password')
     return <PasswordPrompt name={tab.file.name} retry={load.retry} onSubmit={setPassword} onCancel={() => actions.closeTab(tab.id)} />
-  return <PdfEditor key={load.session.sources[0]!.doc.fingerprints[0] ?? 'doc'} {...props} session={load.session} inspection={load.inspection} password={load.password} editError={load.editError} />
+  return <PdfEditor key={load.seq} {...props} session={load.session} inspection={load.inspection} password={load.password} editError={load.editError} />
 }
 
 function PasswordPrompt({ name, retry, onSubmit, onCancel }: { name: string; retry: boolean; onSubmit: (pw: string) => void; onCancel: () => void }) {

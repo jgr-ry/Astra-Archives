@@ -246,7 +246,7 @@ function PageView({
     const ratio = window.devicePixelRatio || 1
     void (async () => {
       try {
-        const { canvas: c, viewport } = await session.render(inst, scale * ratio, { canvas, signal })
+        const { canvas: c, viewport } = await session.render(inst, scale * ratio, { canvas, signal, widgets: !forms })
         if (signal.cancelled) return
         c.style.width = `${Math.floor(viewport.width / ratio)}px`
         c.style.height = `${Math.floor(viewport.height / ratio)}px`
@@ -269,7 +269,7 @@ function PageView({
       textLayer?.cancel()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [near, session, inst.src, inst.index, inst.raster, rot, scale])
+  }, [near, session, inst.src, inst.index, inst.raster, rot, scale, forms])
 
   useEffect(() => {
     if (near) return

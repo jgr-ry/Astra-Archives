@@ -94,12 +94,19 @@ export class PdfSession {
 
   /**
    * Pinta la página en un lienzo. `rotation` 'visual' = como se ve; 'none' = sin girar
-   * (espacio de usuario, para redactar). `print` incluye los campos de formulario.
+   * (espacio de usuario, para redactar). `print` incluye los campos de formulario con intención
+   * de impresión; `widgets` los pinta también en pantalla (páginas sin capa de formulario propia).
    */
   async render(
     inst: PageInst,
     scale: number,
-    opts: { rotation?: 'visual' | 'none'; print?: boolean; canvas?: HTMLCanvasElement; signal?: { cancelled: boolean; task?: { cancel(): void } } } = {}
+    opts: {
+      rotation?: 'visual' | 'none'
+      print?: boolean
+      widgets?: boolean
+      canvas?: HTMLCanvasElement
+      signal?: { cancelled: boolean; task?: { cancel(): void } }
+    } = {}
   ): Promise<{ canvas: HTMLCanvasElement; viewport: Viewport }> {
     const rotation = opts.rotation === 'none' ? 0 : this.rotation(inst)
     const vp = this.viewport(inst, scale, rotation)
@@ -135,7 +142,7 @@ export class PdfSession {
       canvas,
       viewport: pv,
       transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
-      annotationMode: opts.print ? pdfjs.AnnotationMode.ENABLE : pdfjs.AnnotationMode.ENABLE_FORMS,
+      annotationMode: opts.print || opts.widgets ? pdfjs.AnnotationMode.ENABLE : pdfjs.AnnotationMode.ENABLE_FORMS,
       intent: opts.print ? 'print' : 'display'
     })
     if (opts.signal) opts.signal.task = task

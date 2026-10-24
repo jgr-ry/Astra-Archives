@@ -516,4 +516,21 @@ describe('Editor PDF', () => {
     expect(res.getPage(0).getRotation().angle).toBe(90)
     expect((await pdfText(await fs.readFile(path.join(out, 'Lote B (procesado).pdf'))))[0]).toContain('COPIA')
   })
+
+  it('se ve bien en el tema oscuro', async () => {
+    await page.locator('.tab', { hasText: 'Informe.pdf' }).click()
+    await page.waitForSelector('.pdf-page[data-page="1"] canvas', { timeout: 20000 })
+    await page.keyboard.press('Control+,')
+    await page.getByRole('button', { name: 'Oscuro' }).click()
+    await until('tema oscuro', async () => (await page.locator('html').getAttribute('data-theme')) === 'dark')
+    await page.getByRole('button', { name: 'Listo' }).click()
+    await tool('Organizar páginas').click()
+    await page.waitForSelector('.pe-organizer .thumb[data-thumb="1"] canvas')
+    await shot('pdf-15-oscuro-organizar.png')
+    await tool('Organizar páginas').click()
+    await menu('Proteger con contraseña…')
+    await new Promise((r) => setTimeout(r, 300)) // fin de la animación del diálogo
+    await shot('pdf-16-oscuro-dialogo.png')
+    await page.getByRole('button', { name: 'Cancelar' }).click()
+  })
 })
