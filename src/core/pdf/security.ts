@@ -8,8 +8,9 @@ import { FULL_PERMISSIONS, type Permissions, type Security } from './types'
  */
 
 export function applySecurity(doc: PDFDocument, s: Security) {
-  const owner = s.ownerPassword || s.userPassword
-  if (!owner) throw new Error('Hace falta una contraseña para proteger el PDF.')
+  // Sin contraseña de propietario conocida (archivo con restricciones y sin contraseña para abrir)
+  // se genera una aleatoria: las restricciones se mantienen.
+  const owner = s.ownerPassword || s.userPassword || randomPassword()
   const p = s.permissions
   doc.encrypt({
     userPassword: s.userPassword,
@@ -47,4 +48,10 @@ export function samePermissions(a: Permissions, b: Permissions): boolean {
 export function sameSecurity(a: Security | null, b: Security | null): boolean {
   if (!a || !b) return a === b
   return a.userPassword === b.userPassword && a.ownerPassword === b.ownerPassword && samePermissions(a.permissions, b.permissions)
+}
+
+function randomPassword(): string {
+  const b = new Uint8Array(24)
+  globalThis.crypto.getRandomValues(b)
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 }
