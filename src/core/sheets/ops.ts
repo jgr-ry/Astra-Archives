@@ -782,7 +782,13 @@ function seriesValue(src: (Cell | undefined)[], n: number, fmtOf: (cell: Cell | 
     if (m.every((x) => x && x[1] === m[0]![1])) {
       const ns = m.map((x) => Number(x![2]))
       const step = len >= 2 ? (ns[len - 1]! - ns[0]!) / (len - 1) : 1
-      if (Number.isInteger(step)) return { ...cloneCell(src[((n % len) + len) % len])!, v: `${m[0]![1]}${ns[0]! + step * n}` }
+      if (Number.isInteger(step)) {
+        // Con ceros a la izquierda se conservan las cifras («Producto 001» → «Producto 002»).
+        const digits = m[0]![2]!
+        const k = ns[0]! + step * n
+        const num = digits.length > 1 && digits.startsWith('0') && k >= 0 ? String(k).padStart(digits.length, '0') : String(k)
+        return { ...cloneCell(src[((n % len) + len) % len])!, v: `${m[0]![1]}${num}` }
+      }
     }
     for (const list of LISTS) {
       const idx = strs.map((s) => list.indexOf(s.toLowerCase().replace(/\.$/, '')))

@@ -4,7 +4,8 @@ import ExcelJS from 'exceljs'
 import { editText, formatValue } from '../../src/core/sheets/format'
 import { readXlsx } from '../../src/core/sheets/xlsx-read'
 import { writeXlsx } from '../../src/core/sheets/xlsx-write'
-import { getCell, newWorkbook } from '../../src/core/sheets/model'
+import { getCell, newWorkbook, setCellRaw } from '../../src/core/sheets/model'
+import { readCsv, writeCsv } from '../../src/core/sheets/csv'
 import * as ops from '../../src/core/sheets/ops'
 import { parseA1 } from '../../src/core/sheets/address'
 import { isError } from '../../src/core/sheets/values'
@@ -181,5 +182,34 @@ describe('una fórmula recién escrita toma el formato que le daría Excel', () 
     t.book.edit('Formato', (tx) => ops.styleRange(tx, t.sid, [{ r1: 0, c1: 1, r2: 0, c2: 1 }], { fmt: '0.00' }))
     t.put('B1', '=A1+1')
     expect(fmt(t, 'B1')).toBe('0.00')
+  })
+})
+
+describe('CSV', () => {
+  const roundTrip = (src: string) => {
+    const { wb, dialect } = readCsv(new TextEncoder().encode(src))
+    return { wb, text: new TextDecoder().decode(writeCsv(wb, 0, dialect)) }
+  }
+  it('las fechas, horas y porcentajes se guardan como se ven, no como su número de serie', () => {
+    const { text } = roundTrip('Fecha;Hora;Parte;Importe\r\n01/02/2026;8:30;15%;1.234,50\r\n15/02/2026;17:05;12,5%;-3,5\r\n')
+    expect(text).toBe('Fecha;Hora;Parte;Importe\r\n01/02/2026;8:30;15%;1234,5\r\n15/02/2026;17:05;12,5%;-3,5\r\n')
+  })
+  it('un resultado con error binario se guarda con 15 cifras', () => {
+    const { wb, dialect } = readCsv(new TextEncoder().encode('a;b\r\n1;2\r\n'))
+    setCellRaw(wb.sheets[0]!, 1, 1, { v: 0.1 + 0.2 })
+    expect(new TextDecoder().decode(writeCsv(wb, 0, dialect))).toBe('a;b\r\n1;0,3\r\n')
+  })
+  it('un CSV en inglés con comas de miles lee números, no textos', () => {
+    const { wb } = roundTrip('Item,Amount\nA,"1,234.50"\nB,"-12,000"\n')
+    expect(getCell(wb.sheets[0]!, 1, 1)?.v).toBe(1234.5)
+    expect(getCell(wb.sheets[0]!, 2, 1)?.v).toBe(-12000)
+  })
+})
+
+describe('controlador de relleno', () => {
+  it('conserva los ceros a la izquierda de «Producto 001»', () => {
+    const t = setup({ A1: 'Producto 001', B1: 'Pedido 09', C1: 'T1' })
+    t.book.edit('Rellenar', (tx) => ops.fillRange(tx, t.sid, { r1: 0, c1: 0, r2: 0, c2: 2 }, { r1: 0, c1: 0, r2: 2, c2: 2 }))
+    expect([t.v('A2'), t.v('A3'), t.v('B2'), t.v('B3'), t.v('C3')]).toEqual(['Producto 002', 'Producto 003', 'Pedido 10', 'Pedido 11', 'T3'])
   })
 })

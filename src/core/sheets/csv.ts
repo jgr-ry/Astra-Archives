@@ -2,7 +2,7 @@
  * CSV: lectura con detección del separador y del estilo de números, y escritura con el mismo
  * estilo que tenía el archivo (para no cambiar comas por puntos al guardar).
  */
-import { parseInput } from './format'
+import { formatValue, isDateFormat, parseInput } from './format'
 import { newWorkbook, setCellRaw, type Workbook } from './model'
 import { isError, ERROR_ES, type Scalar } from './values'
 
@@ -101,6 +101,8 @@ export function readCsv(bytes: Uint8Array, sheetName = 'Hoja1'): { wb: Workbook;
       let input = raw
       // Números con punto decimal en un archivo de ese estilo: se pasan a la forma española.
       if (dialect.decimal === '.' && /^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(raw.trim())) input = raw.trim().replace('.', ',')
+      // …también con comas de miles («1,234.50» de un CSV en inglés).
+      else if (dialect.decimal === '.' && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw.trim())) input = raw.trim().replace(/,/g, '').replace('.', ',')
       const parsed = raw.startsWith('=') ? { value: raw } : parseInput(input)
       setCellRaw(sh, r, c, parsed.numFmt ? { v: parsed.value, s: { fmt: parsed.numFmt } } : { v: parsed.value })
     })
@@ -108,13 +110,19 @@ export function readCsv(bytes: Uint8Array, sheetName = 'Hoja1'): { wb: Workbook;
   return { wb, dialect }
 }
 
-function cellText(v: Scalar, decimal: ',' | '.'): string {
+function cellText(v: Scalar, decimal: ',' | '.', fmt?: string): string {
   if (v === null) return ''
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO'
   if (isError(v)) return ERROR_ES[v.code]
   if (typeof v === 'number') {
-    // Precisión completa (no la de la vista de la celda).
-    const s = String(v)
+    // Fechas y horas como se ven («01/02/2026», «8:30»), no como su número de serie.
+    if (isDateFormat(fmt)) {
+      const t = formatValue(v, fmt).text
+      if (!t.startsWith('#')) return t
+    }
+    // Precisión completa (no la de la vista de la celda), con 15 cifras como Excel.
+    const pct = !!fmt && /%/.test(fmt.replace(/"[^"]*"|\\./g, ''))
+    const s = String(Number((pct ? v * 100 : v).toPrecision(15))) + (pct ? '%' : '')
     return decimal === ',' ? s.replace('.', ',') : s
   }
   return v
@@ -136,7 +144,8 @@ export function writeCsv(wb: Workbook, sheetIndex: number, dialect: CsvDialect):
     const row = sh.rows.get(r)
     const fields: string[] = []
     for (let c = 0; c <= maxC; c++) {
-      const t = cellText(row?.get(c)?.v ?? null, dialect.decimal)
+      const cell = row?.get(c)
+      const t = cellText(cell?.v ?? null, dialect.decimal, cell?.s?.fmt)
       fields.push(/["\r\n]/.test(t) || t.includes(dialect.sep) ? `"${t.replace(/"/g, '""')}"` : t)
     }
     lines.push(fields.join(dialect.sep))
