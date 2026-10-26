@@ -81,6 +81,20 @@
   pointer-events: none;
   user-select: none;
 }
+/* Salto entre filas de una tabla: una fila sin bordes ni relleno que hace de hueco entre hojas. */
+.de-doc tr.de-pb-row {
+  pointer-events: none;
+  user-select: none;
+}
+.de-doc tr.de-pb-row > td {
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+.de-doc .de-pb-row-box {
+  position: relative;
+  text-indent: 0;
+}
 .de-doc .de-pb-start {
   display: block;
   position: relative;

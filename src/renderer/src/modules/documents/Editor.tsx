@@ -166,7 +166,7 @@ function jsonWithToc(editor: TiptapEditor, result: PaginationResult | null): PMN
 
 function sectionContentWidth(page: PageSetup): number {
   const w = page.orientation === 'landscape' ? Math.max(page.width, page.height) : Math.min(page.width, page.height)
-  return twipsToPx(w - page.margins.left - page.margins.right)
+  return Math.max(38, twipsToPx(w - page.margins.left - page.margins.right))
 }
 
 /** Cada sección termina en párrafo (ver TrailingParagraph), también al abrir. */

@@ -14,6 +14,9 @@ import { blocksHtml } from '@core/documents/render'
 
 /* ── Configurar página ─────────────────────────────────────────────────── */
 
+/** Ancho y alto mínimos del área de texto que dejan los márgenes. */
+const MIN_TEXT_CM = 2
+
 const MARGIN_PRESETS: { id: string; label: string; cm: [number, number, number, number] }[] = [
   { id: 'normal', label: 'Normales (2,5 cm)', cm: [2.5, 2.5, 2.5, 2.5] },
   { id: 'narrow', label: 'Estrechos (1,27 cm)', cm: [1.27, 1.27, 1.27, 1.27] },
@@ -31,6 +34,16 @@ export function PageSetupDialog({ page, onApply, onClose }: { page: PageSetup; o
     left: twipsToCm(page.margins.left)
   })
   const [columns, setColumns] = useState(page.columns)
+  const size = paper === 'custom' ? { width: Math.min(page.width, page.height), height: Math.max(page.width, page.height) } : PAPER_SIZES[paper]
+  const short = Math.min(size.width, size.height)
+  const long = Math.max(size.width, size.height)
+  const width = orientation === 'landscape' ? long : short
+  const height = orientation === 'landscape' ? short : long
+  const clamp = (v: number) => cmToTwips(Math.max(0, Math.min(10, v || 0)))
+  // Los márgenes tienen que dejar sitio para el texto (antes, con márgenes mayores que el papel,
+  // la aplicación se quedaba colgada al paginar).
+  const minText = cmToTwips(MIN_TEXT_CM)
+  const tooBig = width - clamp(m.left) - clamp(m.right) < minText || height - clamp(m.top) - clamp(m.bottom) < minText
   const field = (k: keyof typeof m, label: string) => (
     <label className="de-field">
       <span>{label}</span>
@@ -41,6 +54,7 @@ export function PageSetupDialog({ page, onApply, onClose }: { page: PageSetup; o
         max={10}
         step={0.1}
         value={m[k]}
+        aria-invalid={tooBig || undefined}
         onChange={(e) => setM({ ...m, [k]: Number(e.target.value) })}
       />
       <span className="de-unit">cm</span>
@@ -106,6 +120,11 @@ export function PageSetupDialog({ page, onApply, onClose }: { page: PageSetup; o
             </div>
           </div>
           {columns > 1 && <p className="de-note">Las columnas se aplican al imprimir, al exportar a PDF y en Word; en pantalla el texto se muestra en una columna.</p>}
+          {tooBig && (
+            <p className="field-error de-field-wide" role="alert">
+              Los márgenes no dejan sitio para el texto: el área de escritura debe medir al menos {MIN_TEXT_CM} cm de ancho y de alto.
+            </p>
+          )}
         </div>
         <div className="dialog-actions">
           <button className="btn" onClick={onClose}>
@@ -113,15 +132,12 @@ export function PageSetupDialog({ page, onApply, onClose }: { page: PageSetup; o
           </button>
           <button
             className="btn btn-primary"
+            disabled={tooBig}
             onClick={() => {
-              const size = paper === 'custom' ? { width: Math.min(page.width, page.height), height: Math.max(page.width, page.height) } : PAPER_SIZES[paper]
-              const short = Math.min(size.width, size.height)
-              const long = Math.max(size.width, size.height)
-              const clamp = (v: number) => cmToTwips(Math.max(0, Math.min(10, v || 0)))
               onApply({
                 ...page,
-                width: orientation === 'landscape' ? long : short,
-                height: orientation === 'landscape' ? short : long,
+                width,
+                height,
                 orientation,
                 margins: { ...page.margins, top: clamp(m.top), right: clamp(m.right), bottom: clamp(m.bottom), left: clamp(m.left) },
                 columns
