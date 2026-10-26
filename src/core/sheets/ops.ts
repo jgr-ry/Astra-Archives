@@ -7,7 +7,8 @@ import type { Tx } from './book'
 import { MONTHS_ES, DAYS_ES } from './dates'
 import { formatValue, isDateFormat, isTextFormat, parseInput } from './format'
 import { FormulaSyntaxError } from './formula/tokenizer'
-import { esToEn } from './formula/parser'
+import { esToEn, parseEn } from './formula/parser'
+import type { Node } from './formula/ast'
 import {
   adjustFormula,
   dropSheetNode,
@@ -135,7 +136,12 @@ export function setInput(tx: Tx, sid: number, r: number, c: number, raw: string)
     } catch (e) {
       throw new EditError(e instanceof FormulaSyntaxError ? `Hay un error en la fórmula: ${e.message}` : 'Hay un error en la fórmula.')
     }
-    tx.set(sid, r, c, { ...base, f })
+    const cell: Cell = { ...base, f }
+    if (!fmt || fmt === 'General') {
+      const auto = formulaFormat(tx.wb, sh, f)
+      if (auto) cell.s = patchStyle(base.s, { fmt: auto })
+    }
+    tx.set(sid, r, c, cell)
     return
   }
   if (isTextFormat(fmt)) {
@@ -146,6 +152,89 @@ export function setInput(tx: Tx, sid: number, r: number, c: number, raw: string)
   const cell: Cell = { ...base, v: parsed.value }
   if (parsed.numFmt && (!fmt || fmt === 'General')) cell.s = patchStyle(base.s, { fmt: parsed.numFmt })
   tx.set(sid, r, c, cell)
+}
+
+/** Funciones que siempre devuelven una fecha o una hora, con el formato que les da Excel. */
+const DATE_FUNCTIONS: Record<string, string> = {
+  TODAY: 'dd/mm/yyyy',
+  DATE: 'dd/mm/yyyy',
+  EDATE: 'dd/mm/yyyy',
+  EOMONTH: 'dd/mm/yyyy',
+  WORKDAY: 'dd/mm/yyyy',
+  DATEVALUE: 'dd/mm/yyyy',
+  NOW: 'dd/mm/yyyy h:mm',
+  TIME: 'h:mm',
+  TIMEVALUE: 'h:mm'
+}
+
+/** Funciones cuyo resultado tiene las mismas unidades que sus datos (SUMA de euros da euros). */
+const SAME_UNITS = new Set(['SUM', 'AVERAGE', 'MIN', 'MAX', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'TRUNC', 'ABS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS', 'SUBTOTAL', 'MEDIAN', 'LARGE', 'SMALL', 'MROUND', 'CEILING', 'FLOOR', 'CEILING.MATH', 'FLOOR.MATH'])
+
+/** Argumentos de una función que llevan las unidades del resultado. */
+function unitArgs(n: Extract<Node, { t: 'fn' }>): Node[] {
+  // SUMAR.SI(rango; criterio; rango_suma): las del rango que se suma.
+  if (n.name === 'SUMIF' || n.name === 'AVERAGEIF') return [n.args[2] ?? n.args[0]!]
+  if (n.name === 'SUMIFS' || n.name === 'AVERAGEIFS' || n.name === 'MAXIFS' || n.name === 'MINIFS') return n.args.slice(0, 1)
+  if (n.name === 'SUBTOTAL') return n.args.slice(1)
+  if (n.name === 'LARGE' || n.name === 'SMALL') return n.args.slice(0, 1)
+  return n.args
+}
+
+/**
+ * Formato que Excel da a una fórmula recién escrita en una celda sin formato: fecha para HOY(),
+ * FECHA()…; y el de la primera celda con formato a la que se refiere una operación o una suma
+ * (=A1+30 con A1 fecha da fecha; =SUMA(B2:B9) con euros da euros). undefined si no hay.
+ */
+export function formulaFormat(wb: Workbook, host: Sheet, f: string): string | undefined {
+  let node: Node
+  try {
+    node = parseEn(f)
+  } catch {
+    return undefined
+  }
+  while (node.t === 'paren' || (node.t === 'un' && node.op !== '%')) node = node.x
+  if (node.t === 'fn') {
+    const d = DATE_FUNCTIONS[node.name]
+    if (d) return d
+    if (!SAME_UNITS.has(node.name)) return undefined
+  } else if (!(node.t === 'cell' || node.t === 'range' || (node.t === 'bin' && '+-*/'.includes(node.op)))) return undefined
+  // Primera referencia (de izquierda a derecha) cuya celda tiene un formato de número.
+  let found: string | undefined
+  const visit = (n: Node) => {
+    if (found) return
+    switch (n.t) {
+      case 'cell':
+      case 'range': {
+        const sh = n.sheet ? sheetByName(wb, n.sheet) : host
+        if (!sh) return
+        const r1 = n.t === 'cell' ? n.r : n.r1
+        const c1 = n.t === 'cell' ? n.c : n.c1
+        const r2 = n.t === 'cell' ? n.r : Math.min(n.r2, n.r1 + 50)
+        const c2 = n.t === 'cell' ? n.c : Math.min(n.c2, n.c1 + 50)
+        for (let r = r1; r <= r2 && !found; r++)
+          for (let c = c1; c <= c2 && !found; c++) {
+            const fmt = getCell(sh, r, c)?.s?.fmt
+            if (fmt && fmt !== 'General' && !isTextFormat(fmt)) found = fmt
+          }
+        return
+      }
+      case 'paren':
+      case 'un':
+        visit(n.x)
+        return
+      case 'bin':
+        if ('+-*/'.includes(n.op)) {
+          visit(n.a)
+          visit(n.b)
+        }
+        return
+      case 'fn':
+        if (SAME_UNITS.has(n.name)) for (const a of unitArgs(n)) visit(a)
+        return
+    }
+  }
+  visit(node)
+  return found
 }
 
 /** Como Excel: cierra los paréntesis que el usuario dejó abiertos al final de la fórmula. */
@@ -693,7 +782,13 @@ function seriesValue(src: (Cell | undefined)[], n: number, fmtOf: (cell: Cell | 
     if (m.every((x) => x && x[1] === m[0]![1])) {
       const ns = m.map((x) => Number(x![2]))
       const step = len >= 2 ? (ns[len - 1]! - ns[0]!) / (len - 1) : 1
-      if (Number.isInteger(step)) return { ...cloneCell(src[((n % len) + len) % len])!, v: `${m[0]![1]}${ns[0]! + step * n}` }
+      if (Number.isInteger(step)) {
+        // Con ceros a la izquierda se conservan las cifras («Producto 001» → «Producto 002»).
+        const digits = m[0]![2]!
+        const k = ns[0]! + step * n
+        const num = digits.length > 1 && digits.startsWith('0') && k >= 0 ? String(k).padStart(digits.length, '0') : String(k)
+        return { ...cloneCell(src[((n % len) + len) % len])!, v: `${m[0]![1]}${num}` }
+      }
     }
     for (const list of LISTS) {
       const idx = strs.map((s) => list.indexOf(s.toLowerCase().replace(/\.$/, '')))
@@ -1127,8 +1222,10 @@ function passes(cell: Cell | undefined, fc: FilterColumn): boolean {
   if (fc.custom && fc.custom.conds.length) {
     const v = cell?.v ?? null
     const test = (cond: NonNullable<FilterColumn['custom']>['conds'][number]) => {
-      const num = Number(cond.val.replace(',', '.'))
-      const both = typeof v === 'number' && Number.isFinite(num) && cond.val.trim() !== ''
+      // El valor se escribe como en una celda: «1.234,5», «15 %», «01/03/2026»…
+      const parsed = cond.val.trim() === '' ? null : parseInput(cond.val.trim()).value
+      const num = typeof parsed === 'number' ? parsed : parsed === null ? NaN : Number(cond.val.replace(',', '.'))
+      const both = typeof v === 'number' && Number.isFinite(num)
       const cmp = both ? (v as number) - num : collator.compare(text, cond.val)
       switch (cond.op) {
         case 'equal':

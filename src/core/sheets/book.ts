@@ -226,6 +226,9 @@ export class Book {
       sheets.add(ch.sid)
       keys.push(key)
     }
+    // Filtrar u ocultar filas cambia lo que suman los SUBTOTALES (la fila de totales de una tabla).
+    const rowsShown = (m: Omit<Sheet, 'rows'>) => `${[...m.filteredRows].sort((a, b) => a - b)}|${[...m.hiddenRows].sort((a, b) => a - b)}`
+    if (this.engine.subtotals.size && [...entry.metas.values()].some((m) => rowsShown(m.before) !== rowsShown(m.after))) keys.push(...this.engine.subtotals)
     for (const sid of sheets) this.engine.touchSheet(sid)
     for (const ch of entry.cells.values()) this.engine.indexCell(ch.sid, ch.r, ch.c)
     return this.engine.recalcSync(keys).length
@@ -253,6 +256,16 @@ export class Book {
     this.apply(e, 'undo')
     this.redoStack.push(e)
     return { ui: e.ui?.before }
+  }
+
+  /**
+   * Deshace el último cambio sin dejarlo para rehacer (un valor que rechaza la validación de
+   * datos no debe volver con Ctrl Y).
+   */
+  rollback() {
+    if (!this.undoStack.length) return
+    this.undo()
+    this.redoStack.pop()
   }
 
   redo(): { ui: unknown } | null {

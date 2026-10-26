@@ -187,10 +187,16 @@ function safe(f: () => Scalar): Scalar {
 
 function scalarOp(op: string, a: Scalar, b: Scalar): Scalar {
   switch (op) {
-    case '+':
-      return finite(toNumber(a) + toNumber(b))
-    case '-':
-      return finite(toNumber(a) - toNumber(b))
+    case '+': {
+      const x = toNumber(a)
+      const y = toNumber(b)
+      return finite(cancelResidue(x + y, x, y))
+    }
+    case '-': {
+      const x = toNumber(a)
+      const y = toNumber(b)
+      return finite(cancelResidue(x - y, x, y))
+    }
     case '*':
       return finite(toNumber(a) * toNumber(b))
     case '/': {
@@ -231,6 +237,15 @@ function scalarOp(op: string, a: Scalar, b: Scalar): Scalar {
       return ERR.value
     }
   }
+}
+
+/**
+ * Como Excel: una suma o resta que da casi cero solo por el error binario (0,5−0,4−0,1 da
+ * −2,8E−17) se deja en 0, para que un saldo cuadrado no muestre «-1,13687E-13».
+ */
+function cancelResidue(r: number, x: number, y: number): number {
+  if (r === 0 || !Number.isFinite(r)) return r
+  return Math.abs(r) < Math.max(Math.abs(x), Math.abs(y)) * 1e-15 ? 0 : r
 }
 
 function finite(n: number): Scalar {

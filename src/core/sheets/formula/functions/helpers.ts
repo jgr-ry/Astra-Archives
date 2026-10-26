@@ -64,6 +64,17 @@ export function lift(min: number, max: number, f: (s: (Scalar | undefined)[], ct
   }
 }
 
+/**
+ * Desplaza la coma decimal `d` posiciones (x·10^d) sin el error binario de multiplicar: se trabaja
+ * con la mantisa y el exponente en texto. Vale también para números muy pequeños o muy grandes
+ * (1,5E-7 o 1E+22), que en notación científica no admiten añadir otro exponente al texto.
+ */
+function shift(abs: number, d: number): number {
+  if (abs === 0 || !Number.isFinite(abs)) return abs
+  const [mant, exp = '0'] = abs.toExponential().split('e') as [string, string?]
+  return Number(`${mant}e${Number(exp) + d}`)
+}
+
 /** Redondeo «a la mitad lejos de cero» con dígitos decimales (negativos: decenas, centenas…). */
 export function roundHalfAway(x: number, digits: number): number {
   if (!Number.isFinite(x)) return x
@@ -71,26 +82,32 @@ export function roundHalfAway(x: number, digits: number): number {
   const sign = x < 0 ? -1 : 1
   // Limpia el error binario (2,675 → 2,67499999…) a 15 cifras significativas antes de redondear.
   const abs = Number(Math.abs(x).toPrecision(15))
-  const shifted = Number(`${abs}e${d}`)
+  const shifted = shift(abs, d)
+  // Más decimales de los que caben en un número: no hay nada que redondear.
+  if (!Number.isFinite(shifted)) return x
   const r = Math.round(shifted)
   // Math.round redondea .5 hacia arriba; con positivos coincide con «lejos de cero».
-  return sign * Number(`${r}e${-d}`)
+  return sign * shift(r, -d)
 }
 
 export function roundUp(x: number, digits: number): number {
+  if (!Number.isFinite(x)) return x
   const d = Math.trunc(digits)
   const sign = x < 0 ? -1 : 1
   const abs = Number(Math.abs(x).toPrecision(15))
-  const shifted = Number(Number(`${abs}e${d}`).toPrecision(15))
-  return sign * Number(`${Math.ceil(shifted)}e${-d}`)
+  const shifted = Number(shift(abs, d).toPrecision(15))
+  if (!Number.isFinite(shifted)) return x
+  return sign * shift(Math.ceil(shifted), -d)
 }
 
 export function roundDown(x: number, digits: number): number {
+  if (!Number.isFinite(x)) return x
   const d = Math.trunc(digits)
   const sign = x < 0 ? -1 : 1
   const abs = Number(Math.abs(x).toPrecision(15))
-  const shifted = Number(Number(`${abs}e${d}`).toPrecision(15))
-  return sign * Number(`${Math.floor(shifted)}e${-d}`)
+  const shifted = Number(shift(abs, d).toPrecision(15))
+  if (!Number.isFinite(shifted)) return x
+  return sign * shift(Math.floor(shifted), -d)
 }
 
 /** Cociente limpio de error binario para MULTIPLO.SUPERIOR y similares. */

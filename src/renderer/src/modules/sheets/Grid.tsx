@@ -33,7 +33,7 @@ export interface GridProps {
   onPopupPick(i: number): void
   onStartEdit(mode: 'enter' | 'edit', text?: string): void
   onEditChange(text: string, caret: number): void
-  onCommit(move: Move, opts: { ctrl: boolean; alt?: boolean }): void
+  onCommit(move: Move, opts: { ctrl: boolean; alt?: boolean; key?: 'enter' | 'tab' }): void
   onCancel(): void
   /** Teclas fuera de la edición; devuelve true si se atendió. */
   onKey(e: React.KeyboardEvent<HTMLTextAreaElement>): boolean
@@ -699,7 +699,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(p, ref) {
     if (p.onEditKey(e)) return
     if (e.key === 'Enter' && !e.altKey) {
       e.preventDefault()
-      p.onCommit(e.shiftKey ? 'up' : 'down', { ctrl: e.ctrlKey || e.metaKey })
+      p.onCommit(e.shiftKey ? 'up' : 'down', { ctrl: e.ctrlKey || e.metaKey, key: 'enter' })
     } else if (e.key === 'Enter' && e.altKey) {
       e.preventDefault()
       const el = e.currentTarget
@@ -709,7 +709,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(p, ref) {
       requestAnimationFrame(() => el.setSelectionRange(s + 1, s + 1))
     } else if (e.key === 'Tab') {
       e.preventDefault()
-      p.onCommit(e.shiftKey ? 'left' : 'right', { ctrl: false })
+      p.onCommit(e.shiftKey ? 'left' : 'right', { ctrl: false, key: 'tab' })
     } else if (e.key === 'Escape') {
       e.preventDefault()
       p.onCancel()
