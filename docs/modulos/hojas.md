@@ -9,17 +9,27 @@
   enteras), filtro automático, tablas, notas, hipervínculos, nombres definidos (con ámbito y
   constantes), configuración de página y **gráficos DrawingML** (columnas, barras, líneas, áreas,
   circular y dispersión) que se leen y se escriben como gráficos reales de Excel.
-- **CSV** con detección del separador (`;`, `,`, tabulador, `|`), de la coma o el punto decimal y de
-  la codificación; al guardar se conserva el mismo estilo.
+- **CSV** con detección del separador (`;`, `,`, tabulador, `|`), de la coma o el punto decimal
+  (también con comas de miles, «1,234.50») y de la codificación; al guardar se conserva el mismo
+  estilo, con las fechas, horas y porcentajes como se ven y los números con 15 cifras.
 - **Motor de cálculo** propio (`src/core/sheets/engine.ts`): 142 funciones con sus nombres en
   español (SUMA, BUSCARV, SI.CONJUNTO, BUSCARX, SUMAR.SI.CONJUNTO, fechas, texto…), separador `;`
   y coma decimal; grafo de dependencias con recálculo solo de lo afectado; referencias circulares
-  detectadas; referencias estructuradas a tablas; funciones volátiles (F9).
+  detectadas; referencias estructuradas a tablas; funciones volátiles (F9). Como Excel, los
+  números se comparan con 15 cifras significativas (0,1+0,2=0,3 es VERDADERO), una suma o resta
+  que solo deja error binario da 0, y SUBTOTALES ignora las filas que oculta un filtro (con
+  101-111, también las ocultas a mano), así que la fila de totales de una tabla suma lo visible.
 - **Edición**: cuadrícula dibujada en canvas (solo lo visible: un libro de 160.000 celdas se abre
   y se recorre sin bloquear la interfaz), barra de fórmulas, cuadro de nombres (ir a celdas,
   rangos, nombres y tablas), autocompletar de funciones con su sintaxis, referencias coloreadas y
-  elegidas con el ratón mientras se escribe una fórmula, F4 para `$`, cierre automático de
-  paréntesis, deshacer/rehacer (200 pasos).
+  elegidas con el ratón o con las flechas mientras se escribe una fórmula (Mayús amplía el
+  rango), F4 para `$`, cierre automático de paréntesis, deshacer/rehacer (200 pasos). Tras
+  escribir una fila con Tab, Intro baja a la columna donde se empezó. Ctrl ; escribe la fecha de
+  hoy y Ctrl Mayús ; la hora (en teclado español, Ctrl Mayús , y Ctrl Mayús .).
+- **Formato automático** al escribir: una fórmula en una celda sin formato toma el de Excel
+  (fecha para HOY(), AHORA(), FECHA(), FECHA.MES()…; el de la primera celda con formato en
+  operaciones y sumas, p. ej. =SUMA() de euros). Una fecha o un importe que no cabe en una
+  columna de ancho estándar la ensancha al escribirlo o pegarlo, en vez de mostrar «########».
 - **Formato**: fuente, tamaño, negrita, cursiva, subrayado, tachado, colores, bordes,
   alineación, ajustar texto, combinar, formatos de número (general, número, moneda, contabilidad,
   porcentaje, fecha, hora, fracción, científica, texto y códigos personalizados en español).
@@ -67,3 +77,7 @@
 - Solo hay notas de celda; los comentarios con respuestas de Excel 365 no se editan como hilos.
 - Al pegar desde otras aplicaciones se pegan los valores, no el formato.
 - El CSV solo guarda los valores de la hoja activa (se avisa al guardar).
+- La resta que da casi cero se deja en 0 en cualquier operación + o −, no solo en la última de
+  la fórmula como hace Excel (=1*(0,5-0,4-0,1) da 0 aquí y −2,78E−17 en Excel).
+- Faltan funciones como AGREGAR, DECIMAL, MONEDA y las financieras (PAGO, VA, VF…): dan
+  #¿NOMBRE? al escribirlas (en un archivo de Excel se conserva su último valor).

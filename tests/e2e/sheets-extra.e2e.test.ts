@@ -77,6 +77,72 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     expect(await bar().inputValue()).toBe('=PROMEDIO(B2:B6)')
   })
 
+  it('señala referencias con las flechas mientras se escribe una fórmula', async () => {
+    // Antes la flecha confirmaba «=» como texto y lo tecleado después iba a la celda vecina.
+    await go('C2')
+    await page.keyboard.type('=')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.type('*2')
+    await page.keyboard.press('Enter')
+    await go('C2')
+    expect(await bar().inputValue()).toBe('=B2*2')
+    await go('D3')
+    await page.keyboard.type('=SUMA(')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Shift+ArrowDown')
+    await page.keyboard.press('Shift+ArrowDown')
+    await page.keyboard.press('Enter')
+    await go('D3')
+    expect(await bar().inputValue()).toBe('=SUMA(B3:B5)')
+    // Tras un número, la flecha sí confirma y se mueve.
+    await go('E3')
+    await page.keyboard.type('5')
+    await page.keyboard.press('ArrowRight')
+    await until('F3', async () => (await nameBox().inputValue()) === 'F3')
+    for (const ref of ['C2', 'D3', 'E3']) {
+      await go(ref)
+      await page.keyboard.press('Delete')
+    }
+  })
+
+  it('Tab e Intro vuelven a la columna inicial; Ctrl , no escribe la fecha en la celda', async () => {
+    await go('H2')
+    await page.keyboard.type('a')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('b')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('c')
+    await page.keyboard.press('Enter')
+    await until('vuelve a H3', async () => (await nameBox().inputValue()) === 'H3')
+    await go('H2')
+    await page.keyboard.press('Control+,')
+    await page.getByRole('button', { name: 'Listo' }).click()
+    await go('H3')
+    await go('H2')
+    expect(await bar().inputValue()).toBe('a')
+    await go('H2:J2')
+    await page.keyboard.press('Delete')
+  })
+
+  it('una fecha escrita ensancha la columna y HOY() se ve como fecha', async () => {
+    await go('L2')
+    await page.keyboard.type('31/12/2026')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('=HOY()')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Control+s')
+    await hasText(page.locator('.toast-success'), 'Guardado', 15000)
+    const wb = await readXlsx(new Uint8Array(await fs.readFile(file)))
+    const sh = wb.sheets[0]!
+    expect(sh.colWidths.get(11)).toBeGreaterThan(64)
+    expect(getCell(sh, 2, 11)?.s?.fmt).toBe('dd/mm/yyyy')
+    await go('L2:L3')
+    await page.keyboard.press('Delete')
+    // Que el aviso «Guardado» no confunda a la siguiente prueba que guarda.
+    await until('sin aviso de guardado', async () => (await page.locator('.toast-success').count()) === 0, 20000)
+  })
+
   it('validación de datos con lista: muestra el desplegable y rechaza valores no válidos', async () => {
     await go('C3:C6')
     await page.getByRole('button', { name: 'Validación de datos' }).click()
