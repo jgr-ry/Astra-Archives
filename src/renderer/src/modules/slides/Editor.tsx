@@ -896,6 +896,14 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
                 { label: 'Copiar', onSelect: () => clipboard('copy') }
               ]
             : []),
+          {
+            label: 'Pegar',
+            // Pegado normal en el texto (como Ctrl V); la interfaz no lee el portapapeles.
+            onSelect: () => {
+              ed.commands.focus()
+              window.setTimeout(() => servicesRef.current.paste(), 30)
+            }
+          },
           { label: 'Seleccionar todo el texto', onSelect: () => ed.chain().focus().setTextSelection({ from: 1, to: Math.max(1, ed.state.doc.content.size - 1) }).run() }
         ]
       })

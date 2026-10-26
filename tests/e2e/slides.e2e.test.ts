@@ -608,6 +608,12 @@ describe('Presentaciones', () => {
     // Sigue editando el mismo cuadro, con su texto.
     expect(await editor.count()).toBe(1)
     await hasText(editor, 'Texto con menú')
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Texto con menú')
+    // «Pegar» del menú del texto pega como Ctrl V.
+    await page.keyboard.press('End')
+    await page.mouse.click(box.x + 10, box.y + box.height / 2, { button: 'right' })
+    await menu.getByRole('menuitem', { name: 'Pegar' }).click()
+    await hasText(editor, 'Texto con menúTexto con menú')
     await page.keyboard.press('Escape')
     await until('editor cerrado', async () => (await editor.count()) === 0)
     await page.keyboard.press('Delete')

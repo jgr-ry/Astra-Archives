@@ -18,7 +18,7 @@
 - **Texto enriquecido en el sitio** (TipTap) con el mismo aspecto que la vista: fuente, tamaño,
   negrita, cursiva, subrayado, tachado, color (del tema o fijo), alineación, viñetas, numeración y
   niveles (Tab / Mayús Tab); con clic derecho en el texto que se edita, menú del texto (cortar,
-  copiar, seleccionar todo; para pegar, Ctrl V). Sin editar, el formato se aplica a todo el texto de los elementos
+  copiar, pegar, seleccionar todo). Sin editar, el formato se aplica a todo el texto de los elementos
   elegidos. Los cuadros de texto crecen con el texto (también al estrecharlos o al cambiar la letra
   o las viñetas desde la cinta); un cuadro de texto que se deja vacío se elimina.
 - **Insertar:** cuadros de texto, 23 formas (con relleno y contorno: color, grosor, trazo,
