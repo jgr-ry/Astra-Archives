@@ -298,6 +298,7 @@ export function Ribbon(p: RibbonProps) {
                 width={116}
                 options={[...(fmt?.font && !FONTS.includes(fmt.font) ? [fmt.font] : []), ...FONTS].map((f) => ({ value: f, label: f, style: { fontFamily: f } }))}
                 onChange={(v) => ops.run({ font: v })}
+                disabled={!textSel}
               />
               <ToolSelect
                 label="Tamaño de fuente"
@@ -305,6 +306,7 @@ export function Ribbon(p: RibbonProps) {
                 width={56}
                 options={[...(fmt?.size && !SIZES.includes(fmt.size) ? [fmt.size] : []), ...SIZES].map((s) => ({ value: s, label: s }))}
                 onChange={(v) => ops.run({ size: Number(v) })}
+                disabled={!textSel}
               />
               <ToolButton label="Negrita" shortcut="Ctrl B" active={!!fmt?.bold} disabled={!textSel} onClick={() => ops.toggle('bold')}>
                 <Bold size={16} />

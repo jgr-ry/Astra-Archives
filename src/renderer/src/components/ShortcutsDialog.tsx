@@ -74,6 +74,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     items: [
       ['F5 / Mayús F5', 'Presentar desde el principio / desde la diapositiva actual'],
       ['Alt F5', 'Vista del moderador'],
+      ['Rueda del ratón, flechas, espacio', 'Avanzar o retroceder durante la presentación'],
       ['Ctrl M', 'Nueva diapositiva'],
       ['Ctrl D', 'Duplicar los elementos (o la diapositiva)'],
       ['Ctrl G / Ctrl Mayús G', 'Agrupar / desagrupar'],

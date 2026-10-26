@@ -239,13 +239,15 @@ export function ToolSelect<T extends string>({
   value,
   options,
   onChange,
-  width
+  width,
+  disabled
 }: {
   label: string
   value: T | ''
   options: { value: T; label: string; style?: React.CSSProperties }[]
   onChange: (v: T) => void
   width?: number
+  disabled?: boolean
 }) {
   return (
     <select
@@ -253,6 +255,7 @@ export function ToolSelect<T extends string>({
       aria-label={label}
       title={label}
       value={value}
+      disabled={disabled}
       style={{ width }}
       onChange={(e) => onChange(e.target.value as T)}
     >
