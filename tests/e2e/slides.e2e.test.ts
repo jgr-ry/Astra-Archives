@@ -587,4 +587,29 @@ describe('Presentaciones', () => {
       expect(b.x + b.width).toBeLessThanOrEqual(board.x + board.width + 1)
     }
   })
+
+  it('el clic derecho en el texto que se edita abre el menú del texto, no el del cuadro', async () => {
+    // Regresión: salía el menú del elemento y «Cortar» o «Eliminar» se llevaban el cuadro entero.
+    // (Al final: «Copiar» deja este texto en el portapapeles del sistema.)
+    await page.getByRole('tab', { name: 'Insertar' }).click()
+    await page.getByRole('button', { name: 'Cuadro de texto' }).click()
+    const editor = canvas().locator('.sx-editing .ProseMirror')
+    await until('editor de texto', async () => (await editor.count()) === 1)
+    await page.keyboard.type('Texto con menú')
+    await page.keyboard.press('Control+a')
+    const box = (await editor.boundingBox())!
+    await page.mouse.click(box.x + 10, box.y + box.height / 2, { button: 'right' })
+    const menu = page.getByRole('menu')
+    await until('menú', async () => (await menu.count()) === 1)
+    expect(await menu.getByRole('menuitem', { name: 'Copiar' }).count()).toBe(1)
+    expect(await menu.getByRole('menuitem', { name: 'Eliminar' }).count()).toBe(0)
+    await menu.getByRole('menuitem', { name: 'Copiar' }).click()
+    await until('menú cerrado', async () => (await menu.count()) === 0)
+    // Sigue editando el mismo cuadro, con su texto.
+    expect(await editor.count()).toBe(1)
+    await hasText(editor, 'Texto con menú')
+    await page.keyboard.press('Escape')
+    await until('editor cerrado', async () => (await editor.count()) === 0)
+    await page.keyboard.press('Delete')
+  })
 })

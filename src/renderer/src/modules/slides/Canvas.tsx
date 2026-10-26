@@ -44,7 +44,8 @@ export interface CanvasProps {
   onEditor(e: TiptapEditor | null): void
   onPickImageFor(placeholderId: string): void
   onEditChart(id: string): void
-  onContextMenu(at: { x: number; y: number }, hitId: string | null): void
+  /** `inText`: clic derecho dentro del texto que se está editando (menú de texto, no de elemento). */
+  onContextMenu(at: { x: number; y: number }, hitId: string | null, inText?: boolean): void
   /** Avisa del tamaño disponible para calcular el zoom «ajustar». */
   onStageSize(w: number, h: number): void
   /** Muestra el número de clic de cada animación (pestaña «Animaciones»). */
@@ -339,6 +340,10 @@ export function Canvas(p: CanvasProps) {
 
   const onContext = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (p.editing && (e.target as HTMLElement).closest('.sx-editing')) {
+      p.onContextMenu({ x: e.clientX, y: e.clientY }, p.editing.id, true)
+      return
+    }
     const pt = toSlide(e.clientX, e.clientY)
     const hit = hitAt(pt.x, pt.y)
     if (hit && !p.sel.includes(hit.id)) p.onSelect(expandGroups(p.slide, [hit.id]))

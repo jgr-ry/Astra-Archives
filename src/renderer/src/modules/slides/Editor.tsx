@@ -875,9 +875,32 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   // antes la diapositiva o la selección, y las de este render aún verían las anteriores.
   const latest = useRef({ ops, copySelection, copySlide, pasteInternal, duplicateSelection, removeSelection, duplicateSlide, deleteSlide, newSlideAt, moveSlide })
   latest.current = { ops, copySelection, copySlide, pasteInternal, duplicateSelection, removeSelection, duplicateSlide, deleteSlide, newSlideAt, moveSlide }
-  const openCanvasMenu = (at: { x: number; y: number }, hitId: string | null) => {
+  const openCanvasMenu = (at: { x: number; y: number }, hitId: string | null, inText = false) => {
     const cur = live.current
     const L = () => latest.current
+    const ed = te()
+    if (inText && ed) {
+      // Dentro del texto que se edita, el menú es el del texto (no corta ni borra el cuadro entero).
+      const clipboard = (cmd: 'cut' | 'copy') => {
+        ed.commands.focus()
+        document.execCommand(cmd)
+      }
+      const hasSel = !ed.state.selection.empty
+      setMenu({
+        at,
+        label: 'Texto',
+        items: [
+          ...(hasSel
+            ? [
+                { label: 'Cortar', onSelect: () => clipboard('cut') },
+                { label: 'Copiar', onSelect: () => clipboard('copy') }
+              ]
+            : []),
+          { label: 'Seleccionar todo el texto', onSelect: () => ed.chain().focus().setTextSelection({ from: 1, to: Math.max(1, ed.state.doc.content.size - 1) }).run() }
+        ]
+      })
+      return
+    }
     const hit = hitId ? cur.slide?.elements.find((e) => e.id === hitId) : undefined
     // Selección que quedará tras el clic derecho (el lienzo la cambia si el elemento no estaba elegido).
     const after = hit && cur.slide ? (cur.st.sel.includes(hit.id) ? cur.st.sel : expandGroups(cur.slide, [hit.id])) : []
