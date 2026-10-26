@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { FileStamp } from '@shared/types'
+import type { FileStamp, FileVersion } from '@shared/types'
 import { AstraError, toAstraError } from '../errors'
 
 const RETRYABLE = new Set(['EPERM', 'EBUSY', 'EACCES'])
@@ -109,6 +109,44 @@ export async function atomicWrite(target: string, data: Uint8Array | string, opt
     throw toAstraError(err)
   }
   return stampOf(target)
+}
+
+const VERSION_NAME = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z(\.[a-z0-9]{1,10})?$/i
+
+/** Versiones anteriores de un archivo, de la más reciente a la más antigua. */
+export async function listVersions(versionsDir: string, filePath: string): Promise<FileVersion[]> {
+  const folder = versionFolderFor(versionsDir, filePath)
+  const names = await fs.readdir(folder).catch(() => [] as string[])
+  const out: FileVersion[] = []
+  for (const id of names) {
+    const m = VERSION_NAME.exec(id)
+    if (!m) continue
+    const st = await fs.stat(path.join(folder, id)).catch(() => null)
+    if (!st?.isFile()) continue
+    out.push({ id, savedAt: `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`, size: st.size })
+  }
+  return out.sort((a, b) => (a.id < b.id ? 1 : -1))
+}
+
+/** Contenido de una versión. El identificador debe ser uno de los que devuelve listVersions. */
+export async function readVersion(versionsDir: string, filePath: string, id: string): Promise<Uint8Array> {
+  if (!VERSION_NAME.test(id)) throw new AstraError('not-found', 'Esa versión no existe.')
+  try {
+    return new Uint8Array(await fs.readFile(path.join(versionFolderFor(versionsDir, filePath), id)))
+  } catch {
+    throw new AstraError('not-found', 'Esa versión ya no existe.')
+  }
+}
+
+/** Al renombrar un archivo, su historial de versiones pasa a la nueva ruta. */
+export async function moveVersions(versionsDir: string, from: string, to: string) {
+  const a = versionFolderFor(versionsDir, from)
+  const b = versionFolderFor(versionsDir, to)
+  if (a === b) return
+  const exists = await fs.stat(a).then(() => true, () => false)
+  if (!exists || (await fs.stat(b).then(() => true, () => false))) return
+  await fs.rename(a, b)
+  await fs.writeFile(path.join(b, 'origen.txt'), path.resolve(to), 'utf8')
 }
 
 /** Elimina temporales huérfanos de escrituras interrumpidas (p. ej. un corte de luz). */

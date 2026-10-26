@@ -4,11 +4,29 @@ import type {
   AstraErrorPayload,
   DocKind,
   LibraryState,
+  FileStamp,
+  FileVersion,
   OpenedFile,
   RecoverySnapshot,
   Settings
 } from '@shared/types'
-import { basename, samePath } from '../lib/format'
+import { basename, samePath, versionDate } from '../lib/format'
+import type { EditorHandle, EditorServices } from '../modules/types'
+
+/**
+ * Funciones de guardado de cada editor, por pestaña. Fuera del estado de React porque
+ * son funciones vivas del editor montado, no datos que haya que pintar.
+ */
+const editorHandles = new Map<string, EditorHandle>()
+/** Rutas de las últimas pestañas cerradas (Ctrl Mayús T las reabre). */
+const closedPaths: string[] = []
+
+export function registerEditorHandle(tabId: string, handle: EditorHandle | null) {
+  if (handle) editorHandles.set(tabId, handle)
+  else editorHandles.delete(tabId)
+}
+
+const newRecoveryId = () => `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
 export type View =
   | { type: 'home' }
@@ -25,6 +43,12 @@ export interface Tab {
   external?: 'changed' | 'deleted'
   /** Se incrementa al recargar para que la vista vuelva a leer el archivo. */
   revision: number
+  /** Cambios sin guardar. */
+  dirty: boolean
+  /** Contenido inicial distinto del archivo en disco (al restaurar una copia de recuperación). */
+  initialBytes?: Uint8Array
+  /** Identificador de su copia de recuperación. */
+  recoveryId: string
 }
 
 export interface Toast {
@@ -32,6 +56,7 @@ export interface Toast {
   tone: 'info' | 'error' | 'success'
   title: string
   detail?: string
+  action?: { label: string; run: () => void }
 }
 
 export type DialogState =
@@ -40,6 +65,11 @@ export type DialogState =
   | { type: 'rename'; path: string }
   | { type: 'settings' }
   | { type: 'search' }
+  | { type: 'unsaved'; tabIds: string[]; closingWindow: boolean }
+  | { type: 'conflict'; tabId: string }
+  | { type: 'recovery' }
+  | { type: 'shortcuts' }
+  | { type: 'versions'; tabId: string }
 
 interface State {
   ready: boolean
@@ -59,7 +89,9 @@ type Action =
   | { type: 'settings'; settings: Settings }
   | { type: 'recovery'; recovery: RecoverySnapshot[] }
   | { type: 'view'; view: View }
-  | { type: 'open-tab'; file: OpenedFile }
+  | { type: 'open-tab'; file: OpenedFile; initialBytes?: Uint8Array; recoveryId?: string }
+  | { type: 'dirty'; id: string; dirty: boolean }
+  | { type: 'saved'; id: string; stamp: FileStamp; path?: string }
   | { type: 'replace-tab'; id: string; file: OpenedFile }
   | { type: 'close-tab'; id: string }
   | { type: 'external'; path: string; deleted: boolean }
@@ -98,23 +130,69 @@ function reducer(state: State, action: Action): State {
       return { ...state, view: action.view }
     case 'open-tab': {
       const existing = state.tabs.find((t) => samePath(t.file.path, action.file.path))
+      if (existing && existing.dirty) {
+        // Ya está abierto con cambios: no se recarga para no perderlos.
+        return { ...state, view: { type: 'tab', id: existing.id } }
+      }
       if (existing) {
         return {
           ...state,
           tabs: state.tabs.map((t) =>
-            t === existing ? { ...t, file: action.file, external: undefined, revision: t.revision + 1 } : t
+            t === existing
+              ? {
+                  ...t,
+                  file: action.file,
+                  external: undefined,
+                  revision: t.revision + 1,
+                  initialBytes: action.initialBytes,
+                  dirty: !!action.initialBytes,
+                  recoveryId: action.recoveryId ?? t.recoveryId
+                }
+              : t
           ),
           view: { type: 'tab', id: existing.id }
         }
       }
-      const tab: Tab = { id: `t${++tabSeq}`, file: action.file, revision: 0 }
+      const tab: Tab = {
+        id: `t${++tabSeq}`,
+        file: action.file,
+        revision: 0,
+        dirty: !!action.initialBytes,
+        initialBytes: action.initialBytes,
+        recoveryId: action.recoveryId ?? newRecoveryId()
+      }
       return { ...state, tabs: [...state.tabs, tab], view: { type: 'tab', id: tab.id } }
     }
     case 'replace-tab':
       return {
         ...state,
         tabs: state.tabs.map((t) =>
-          t.id === action.id ? { ...t, file: action.file, external: undefined, revision: t.revision + 1 } : t
+          t.id === action.id
+            ? { ...t, file: action.file, external: undefined, revision: t.revision + 1, dirty: false, initialBytes: undefined }
+            : t
+        )
+      }
+    case 'dirty':
+      return {
+        ...state,
+        tabs: state.tabs.map((t) => (t.id === action.id && t.dirty !== action.dirty ? { ...t, dirty: action.dirty } : t))
+      }
+    case 'saved':
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.id === action.id
+            ? {
+                ...t,
+                dirty: false,
+                external: undefined,
+                file: {
+                  ...t.file,
+                  stamp: action.stamp,
+                  ...(action.path ? { path: action.path, name: basename(action.path) } : {})
+                }
+              }
+            : t
         )
       }
     case 'close-tab': {
@@ -160,10 +238,11 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
   const toastSeq = useRef(0)
 
   return useMemo(() => {
-    const toast = (tone: Toast['tone'], title: string, detail?: string) => {
+    const toast = (tone: Toast['tone'], title: string, detail?: string, action?: Toast['action']) => {
       const id = ++toastSeq.current
-      dispatch({ type: 'toast', toast: { id, tone, title, detail } })
-      setTimeout(() => dispatch({ type: 'dismiss', id }), tone === 'error' ? 9000 : 4500)
+      dispatch({ type: 'toast', toast: { id, tone, title, detail, action } })
+      setTimeout(() => dispatch({ type: 'dismiss', id }), action ? 15000 : tone === 'error' ? 9000 : 4500)
+      if (tone === 'error') api.app.logError(title, detail)
     }
     const fail = (title: string, error: AstraErrorPayload) => toast('error', title, error.message)
 
@@ -171,7 +250,13 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       for (const p of paths) {
         const res = await api.files.open(p)
         if (!res.ok) {
-          fail(`No se ha podido abrir «${basename(p)}»`, res.error)
+          const inLibrary = stateRef.current.library.recents.some((r) => samePath(r.path, p))
+          if (res.error.code === 'not-found' && inLibrary) {
+            toast('error', `No se ha podido abrir «${basename(p)}»`, res.error.message, {
+              label: 'Quitar de recientes',
+              run: () => void api.library.removeRecent(p)
+            })
+          } else fail(`No se ha podido abrir «${basename(p)}»`, res.error)
           continue
         }
         dispatch({ type: 'open-tab', file: res.value })
@@ -180,8 +265,221 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       }
     }
 
+    const tabById = (id: string) => stateRef.current.tabs.find((t) => t.id === id)
+
+    const serialize = async (tab: Tab): Promise<Uint8Array | null> => {
+      const handle = editorHandles.get(tab.id)
+      if (!handle) {
+        toast('error', 'El editor todavía se está cargando', 'Espera un momento y vuelve a intentarlo.')
+        return null
+      }
+      try {
+        return await handle.serialize()
+      } catch (err) {
+        toast('error', `No se ha podido preparar «${tab.file.name}» para guardarlo`, String(err))
+        return null
+      }
+    }
+
+    /** Guarda en el mismo archivo. `force` sobrescribe aunque haya cambiado fuera. Devuelve si se guardó. */
+    const save = async (id: string, force = false): Promise<boolean> => {
+      const tab = tabById(id)
+      if (!tab) return false
+      const data = await serialize(tab)
+      if (!data) return false
+      const res = await api.files.save(tab.file.path, data, force ? null : tab.file.stamp)
+      if (!res.ok) {
+        if (res.error.code === 'conflict') dispatch({ type: 'dialog', dialog: { type: 'conflict', tabId: id } })
+        else fail(`No se ha podido guardar «${tab.file.name}»`, res.error)
+        return false
+      }
+      dispatch({ type: 'saved', id, stamp: res.value })
+      void api.recovery.discard(tab.recoveryId)
+      toast('success', `Guardado «${tab.file.name}»`)
+      return true
+    }
+
+    const saveAs = async (id: string): Promise<boolean> => {
+      const tab = tabById(id)
+      if (!tab) return false
+      const data = await serialize(tab)
+      if (!data) return false
+      const f = tab.file.format
+      const res = await api.files.saveAs(
+        { title: 'Guardar como', defaultName: tab.file.name, filters: [{ name: f.label, extensions: [f.extension] }] },
+        data
+      )
+      if (!res.ok) {
+        fail('No se ha podido guardar', res.error)
+        return false
+      }
+      if (!res.value) return false
+      void api.files.unwatch(tab.file.path)
+      dispatch({ type: 'saved', id, stamp: res.value.stamp, path: res.value.path })
+      void api.files.watch(res.value.path, res.value.stamp)
+      void api.recovery.discard(tab.recoveryId)
+      toast('success', `Guardado como «${res.value.name}»`)
+      return true
+    }
+
+    const reloadTab = async (id: string) => {
+      const tab = stateRef.current.tabs.find((t) => t.id === id)
+      if (!tab) return
+      const res = await api.files.open(tab.file.path)
+      if (!res.ok) return fail(`No se ha podido recargar «${tab.file.name}»`, res.error)
+      dispatch({ type: 'replace-tab', id, file: res.value })
+      void api.files.watch(res.value.path, res.value.stamp)
+    }
+
+    const closeTabNow = (id: string) => {
+      const tab = tabById(id)
+      if (tab) {
+        closedPaths.push(tab.file.path)
+        if (closedPaths.length > 20) closedPaths.shift()
+        void api.files.unwatch(tab.file.path)
+        void api.recovery.discard(tab.recoveryId)
+      }
+      editorHandles.delete(id)
+      dispatch({ type: 'close-tab', id })
+    }
+
+    const services: EditorServices = {
+      toast,
+      async pickFiles(options) {
+        const res = await api.files.pick(options)
+        if (!res.ok) {
+          fail('No se ha podido abrir el archivo', res.error)
+          return []
+        }
+        return res.value
+      },
+      async saveFile(options, data) {
+        const res = await api.files.saveAs(options, data)
+        if (!res.ok) {
+          fail('No se ha podido guardar', res.error)
+          return null
+        }
+        if (res.value) toast('success', `Guardado «${res.value.name}»`)
+        return res.value
+      },
+      async saveMany(options, files) {
+        const res = await api.files.saveMany(options, files)
+        if (!res.ok) {
+          fail('No se han podido guardar los archivos', res.error)
+          return null
+        }
+        if (res.value) toast('success', `${res.value.length} ${res.value.length === 1 ? 'archivo guardado' : 'archivos guardados'}`)
+        return res.value
+      },
+      async printToPdf(html, options) {
+        const res = await api.app.printToPdf(html, options)
+        if (!res.ok) {
+          fail('No se ha podido generar el PDF', res.error)
+          return null
+        }
+        return res.value
+      },
+      openPaths: (paths) => openPaths(paths),
+      paste: () => api.app.paste()
+    }
+
     return {
       toast,
+      services,
+      save,
+      saveAs,
+      closeTabNow,
+      setDirty: (id: string, dirty: boolean) => dispatch({ type: 'dirty', id, dirty }),
+
+      async exportPdf(id: string) {
+        const tab = tabById(id)
+        const handle = editorHandles.get(id)
+        if (!tab || !handle) return
+        let pdf: Uint8Array | null = null
+        try {
+          if (handle.exportPdf) pdf = await handle.exportPdf()
+          else if (handle.toPrintableHtml) {
+            const { html, options } = await handle.toPrintableHtml()
+            pdf = await services.printToPdf(html, options)
+          } else {
+            toast('info', 'Este tipo de archivo todavía no se puede exportar a PDF')
+            return
+          }
+        } catch (err) {
+          toast('error', 'No se ha podido exportar a PDF', String(err))
+          return
+        }
+        if (!pdf) return
+        const stem = tab.file.name.replace(/\.[^.]+$/, '')
+        await services.saveFile(
+          { title: 'Exportar a PDF', defaultName: `${stem}.pdf`, filters: [{ name: 'Documento PDF', extensions: ['pdf'] }] },
+          pdf
+        )
+      },
+
+      async print(id: string) {
+        const handle = editorHandles.get(id)
+        if (!handle?.toPrintableHtml) {
+          toast('info', 'Este tipo de archivo todavía no se puede imprimir')
+          return
+        }
+        try {
+          const { html, options } = await handle.toPrintableHtml()
+          const res = await api.app.printHtml(html, options)
+          if (!res.ok) fail('No se ha podido imprimir', res.error)
+        } catch (err) {
+          toast('error', 'No se ha podido imprimir', String(err))
+        }
+      },
+
+      /** Copia de recuperación de las pestañas con cambios (la llama un temporizador). */
+      async snapshotDirtyTabs() {
+        for (const tab of stateRef.current.tabs) {
+          if (!tab.dirty) continue
+          const handle = editorHandles.get(tab.id)
+          if (!handle) continue
+          try {
+            const data = await handle.serialize()
+            await api.recovery.save(
+              {
+                id: tab.recoveryId,
+                originalPath: tab.file.path,
+                title: tab.file.name,
+                kind: tab.file.format.kind,
+                format: tab.file.format.extension
+              },
+              data
+            )
+          } catch (err) {
+            console.warn('[recuperación] no se pudo guardar la copia de', tab.file.name, err)
+          }
+        }
+      },
+
+      async restoreRecovery(snapshot: RecoverySnapshot) {
+        const data = await api.recovery.read(snapshot.id)
+        if (!data.ok) return fail('No se ha podido recuperar el documento', data.error)
+        if (snapshot.originalPath) {
+          const res = await api.files.open(snapshot.originalPath)
+          if (res.ok) {
+            dispatch({ type: 'open-tab', file: res.value, initialBytes: data.value, recoveryId: snapshot.id })
+            void api.files.watch(res.value.path, res.value.stamp)
+            dispatch({ type: 'recovery', recovery: stateRef.current.recovery.filter((r) => r.id !== snapshot.id) })
+            toast('info', `Recuperado «${snapshot.title}»`, 'Revisa el contenido y guárdalo para conservar los cambios.')
+            return
+          }
+        }
+        // El original ya no existe: se pide dónde guardar lo recuperado.
+        const saved = await services.saveFile(
+          { title: 'Guardar documento recuperado', defaultName: snapshot.title, filters: [] },
+          data.value
+        )
+        if (!saved) return
+        await api.recovery.discard(snapshot.id)
+        dispatch({ type: 'recovery', recovery: await api.recovery.list() })
+        await openPaths([saved.path])
+      },
+
       dismissToast: (id: number) => dispatch({ type: 'dismiss', id }),
       setView: (view: View) => dispatch({ type: 'view', view }),
       setDialog: (dialog: DialogState) => dispatch({ type: 'dialog', dialog }),
@@ -202,19 +500,106 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         toast('success', `Creado «${res.value.name}»`)
       },
 
-      async reloadTab(id: string) {
-        const tab = stateRef.current.tabs.find((t) => t.id === id)
-        if (!tab) return
-        const res = await api.files.open(tab.file.path)
-        if (!res.ok) return fail(`No se ha podido recargar «${tab.file.name}»`, res.error)
-        dispatch({ type: 'replace-tab', id, file: res.value })
-        void api.files.watch(res.value.path, res.value.stamp)
+      /** Abre los archivos soltados sobre la ventana. */
+      async openDropped(files: File[]) {
+        const res = await api.files.openDropped(files)
+        if (!res.ok) return fail('No se han podido abrir los archivos', res.error)
+        if (!res.value.length) return toast('info', 'Solo se pueden abrir archivos', 'Arrastra documentos, hojas de cálculo, presentaciones o PDF.')
+        await openPaths(res.value)
       },
 
+      /** Crea un archivo nuevo a partir de una plantilla (pide dónde guardarlo). */
+      async createFromTemplate(kind: DocKind, name: string, build: () => Promise<Uint8Array>) {
+        let bytes: Uint8Array
+        try {
+          bytes = await build()
+        } catch (e) {
+          return toast('error', 'No se ha podido preparar la plantilla', e instanceof Error ? e.message : String(e))
+        }
+        const res = await api.files.createFrom(kind, name, bytes)
+        if (!res.ok) return fail('No se ha podido crear el archivo', res.error)
+        if (!res.value) return
+        dispatch({ type: 'open-tab', file: res.value })
+        void api.files.watch(res.value.path, res.value.stamp)
+        toast('success', `Creado «${res.value.name}»`)
+      },
+
+      reloadTab,
+
+      /** Cierra la pestaña; si tiene cambios sin guardar, pregunta antes. */
       closeTab(id: string) {
-        const tab = stateRef.current.tabs.find((t) => t.id === id)
-        if (tab) void api.files.unwatch(tab.file.path)
-        dispatch({ type: 'close-tab', id })
+        const tab = tabById(id)
+        if (tab?.dirty) {
+          dispatch({ type: 'dialog', dialog: { type: 'unsaved', tabIds: [id], closingWindow: false } })
+          return
+        }
+        closeTabNow(id)
+      },
+
+      /**
+       * Sustituye el archivo por una versión anterior. El contenido actual del disco se guarda a su
+       * vez como versión, así que la restauración también se puede deshacer.
+       */
+      async restoreVersion(tabId: string, version: FileVersion): Promise<boolean> {
+        const tab = tabById(tabId)
+        if (!tab) return false
+        const bytes = await api.files.versionBytes(tab.file.path, version.id)
+        if (!bytes.ok) {
+          fail('No se ha podido leer la versión', bytes.error)
+          return false
+        }
+        const res = await api.files.save(tab.file.path, bytes.value, tab.file.stamp)
+        if (!res.ok) {
+          fail(`No se ha podido restaurar «${tab.file.name}»`, res.error)
+          return false
+        }
+        void api.recovery.discard(tab.recoveryId)
+        await reloadTab(tabId)
+        toast('success', `Restaurada la versión de ${versionDate(version.savedAt)}`, 'La versión que había antes también se ha guardado en el historial.')
+        return true
+      },
+
+      /** Guarda una versión anterior como archivo nuevo (sin tocar el original) y la abre. */
+      async saveVersionCopy(tabId: string, version: FileVersion): Promise<boolean> {
+        const tab = tabById(tabId)
+        if (!tab) return false
+        const bytes = await api.files.versionBytes(tab.file.path, version.id)
+        if (!bytes.ok) {
+          fail('No se ha podido leer la versión', bytes.error)
+          return false
+        }
+        const f = tab.file.format
+        const stem = tab.file.name.replace(/\.[^.]+$/, '')
+        const when = versionDate(version.savedAt).replace(/[/:]/g, '-')
+        const res = await api.files.saveAs(
+          { title: 'Guardar la versión como', defaultName: `${stem} (versión del ${when}).${f.extension}`, filters: [{ name: f.label, extensions: [f.extension] }] },
+          bytes.value
+        )
+        if (!res.ok) {
+          fail('No se ha podido guardar la versión', res.error)
+          return false
+        }
+        if (!res.value) return false
+        await openPaths([res.value.path])
+        return true
+      },
+
+      /** Reabre la última pestaña cerrada que no esté ya abierta. */
+      async reopenClosed() {
+        while (closedPaths.length) {
+          const p = closedPaths.pop()!
+          if (stateRef.current.tabs.some((t) => samePath(t.file.path, p))) continue
+          await openPaths([p])
+          return
+        }
+      },
+      canReopen: () => closedPaths.length > 0,
+
+      /** Cierra varias pestañas; las que tienen cambios sin guardar se preguntan juntas. */
+      closeTabs(ids: string[]) {
+        const dirty = ids.filter((id) => tabById(id)?.dirty)
+        for (const id of ids) if (!dirty.includes(id)) closeTabNow(id)
+        if (dirty.length) dispatch({ type: 'dialog', dialog: { type: 'unsaved', tabIds: dirty, closingWindow: false } })
       },
 
       async rename(path: string, newName: string): Promise<string | null> {
@@ -236,7 +621,7 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       async trash(path: string) {
         const res = await api.files.trash(path)
         if (!res.ok) return fail('No se ha podido mover a la papelera', res.error)
-        for (const t of stateRef.current.tabs) if (samePath(t.file.path, path)) dispatch({ type: 'close-tab', id: t.id })
+        for (const t of stateRef.current.tabs) if (samePath(t.file.path, path)) closeTabNow(t.id)
         toast('success', `«${basename(path)}» está en la papelera`, 'Puedes recuperarlo desde la Papelera de reciclaje.')
       },
 
@@ -275,6 +660,20 @@ const Ctx = createContext<{ state: State; actions: Actions } | null>(null)
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initial)
   const actions = useActions(state, dispatch)
+  const stateRef = useRef(state)
+  stateRef.current = state
+
+  // El proceso principal necesita saber si hay cambios sin guardar para avisar al cerrar.
+  const unsaved = state.tabs.filter((t) => t.dirty).length
+  useEffect(() => window.astra.app.setUnsavedCount(unsaved), [unsaved])
+
+  // Copias de recuperación periódicas mientras haya cambios sin guardar.
+  const autosave = state.settings?.autosaveSeconds ?? 0
+  useEffect(() => {
+    if (!autosave) return
+    const timer = setInterval(() => void actions.snapshotDirtyTabs(), autosave * 1000)
+    return () => clearInterval(timer)
+  }, [autosave, actions])
 
   useEffect(() => {
     const api = window.astra
@@ -288,6 +687,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ])
       if (!alive) return
       dispatch({ type: 'init', info, library, settings, recovery })
+      if (recovery.length) dispatch({ type: 'dialog', dialog: { type: 'recovery' } })
+      if (settings.checkUpdates) {
+        void api.app.checkForUpdates().then((u) => {
+          if (u.status === 'available' && u.url) {
+            const url = u.url
+            actions.toast('info', `Hay una versión nueva: ${u.latest}`, `Tienes la ${u.current}.`, {
+              label: 'Descargar',
+              run: () => void api.app.openReleasePage(url)
+            })
+          }
+        })
+      }
       const pending = await api.app.takePendingOpens()
       if (pending.length) await actions.openPaths(pending)
     })()
@@ -295,7 +706,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       api.library.onChange((library) => dispatch({ type: 'library', library })),
       api.settings.onChange((settings) => dispatch({ type: 'settings', settings })),
       api.files.onExternalChange((e) => dispatch({ type: 'external', path: e.path, deleted: e.deleted })),
-      api.app.onOpenRequest((paths) => void actions.openPaths(paths))
+      api.app.onOpenRequest((paths) => void actions.openPaths(paths)),
+      api.app.onCloseRequest(() => {
+        const dirty = stateRef.current.tabs.filter((t) => t.dirty).map((t) => t.id)
+        if (dirty.length) dispatch({ type: 'dialog', dialog: { type: 'unsaved', tabIds: dirty, closingWindow: true } })
+        else api.app.forceClose()
+      })
     ]
     return () => {
       alive = false

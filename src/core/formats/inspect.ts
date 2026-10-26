@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
-import { PDFDocument, EncryptedPDFError } from 'pdf-lib'
+import { PDFDocument, EncryptedPDFError } from '@cantoo/pdf-lib'
 import type { FileSummary } from '@shared/types'
 import { AstraError } from '../errors'
 import { detectFormat, type Detection } from './detect'
@@ -82,6 +82,17 @@ async function summarizePdf(bytes: Uint8Array): Promise<FileSummary> {
   }
 }
 
+function summarizeCsv(bytes: Uint8Array, fileName: string): FileSummary {
+  let text = new TextDecoder('utf-8').decode(bytes)
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
+  const lines = text.split(/\r?\n/).filter((l) => l.length > 0)
+  const first = lines[0] ?? ''
+  const delimiter = [';', ',', '\t'].reduce((best, d) => (first.split(d).length > first.split(best).length ? d : best), ',')
+  const columns = lines.reduce((m, l) => Math.max(m, l.split(delimiter).length), 0)
+  const name = fileName.replace(/\.csv$/i, '')
+  return { kind: 'spreadsheet', sheets: [{ name, rows: lines.length, columns }] }
+}
+
 export interface Inspection extends Detection {
   summary: FileSummary
 }
@@ -106,6 +117,9 @@ export async function inspectFile(bytes: Uint8Array, fileName: string): Promise<
       break
     case 'pdf':
       summary = await summarizePdf(bytes)
+      break
+    case 'csv':
+      summary = summarizeCsv(bytes, fileName)
       break
     default:
       throw new AstraError('unsupported', `${format.label}: este formato todavía no se puede abrir.`)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument } from '@cantoo/pdf-lib'
 import { Document, Packer, Paragraph, TextRun } from 'docx'
 import { createBlank } from '@core/formats/blank'
 import { detectFormat } from '@core/formats/detect'

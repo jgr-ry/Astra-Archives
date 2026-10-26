@@ -13,7 +13,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    resolve: { alias: { '@shared': resolve(__dirname, 'src/shared') } },
+    resolve: { alias: { '@core': resolve(__dirname, 'src/core'), '@shared': resolve(__dirname, 'src/shared') } },
     plugins: [react()],
     build: {
       minify: true,

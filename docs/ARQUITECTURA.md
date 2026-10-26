@@ -20,77 +20,126 @@ El coste de Electron es el tamaño (unos 100 MB instalado) y la memoria. Para un
 ```
 src/
   shared/        Tipos y contrato IPC compartidos (sin Node ni DOM)
-  core/          Lógica pura de Node, probada sin Electron
+  core/          Lógica pura, probada en Node sin Electron
     errors.ts      Errores con código estable y mensajes en español
     settings.ts    Ajustes con validación
     formats/       Detección por contenido, documentos en blanco, resumen de contenido
     files/         Guardado atómico, versiones, nombres, biblioteca, recuperación, escaneo
+    documents/     Modelo del documento, lector y escritor DOCX, HTML/CSS compartido, comparar, plantillas
+    sheets/        Modelo del libro, motor de fórmulas, formatos de número, XLSX/CSV, operaciones, plantillas
+    slides/        Modelo de la presentación, temas, lector y escritor PPTX, renderizador, plantillas
+    pdf/           Operaciones sobre PDF (páginas, anotaciones, formularios, OCR, cifrado…)
   main/          Proceso principal de Electron
     index.ts       Ventana (Mica en Windows 11), instancia única, archivos por línea de comandos
     protocol.ts    Esquema astra://app con política de seguridad de contenido
     ipc.ts         Única puerta de acceso al disco desde la interfaz
     store.ts       Persistencia JSON atómica y serializada
     watcher.ts     Aviso de cambios externos en archivos abiertos
+    print.ts       HTML → PDF e impresión en una sesión aislada (sin scripts ni red)
+    log.ts         Registro de diagnóstico en la carpeta de datos
+    associations.ts Asociación de formatos en Windows (con consentimiento)
+    updates.ts     Comprobación de actualizaciones (opcional, desactivada por defecto)
+    modules/       Canales IPC propios de cada módulo (mod:<módulo>:*)
   preload/       Puente mínimo y tipado (window.astra)
   renderer/      Interfaz React
-    state/         Estado global y acciones
+    state/         Estado global y acciones (pestañas, guardar, exportar, recuperación, diálogos)
     views/         Inicio, recientes, favoritos, tipos, carpetas, vista de archivo
-    components/    Barra lateral, pestañas, búsqueda global, diálogos, ajustes
-    modules/pdf/   Visor PDF (pdf.js), cargado bajo demanda
+    components/    Barra lateral, pestañas, búsqueda global, diálogos, ajustes, plantillas
+    modules/
+      types.ts       Contrato de los editores (serialize, toPrintableHtml, exportPdf, servicios)
+      registry.ts    Carga perezosa de cada editor
+      common/        Barra de herramientas y controles compartidos
+      documents/     Editor de documentos (TipTap + paginación propia)
+      sheets/        Editor de hojas (cuadrícula en canvas, barra de fórmulas)
+      slides/        Editor de presentaciones (lienzo, miniaturas, presentación)
+      pdf/           Editor de PDF (pdf.js + operaciones de core/pdf)
 ```
 
-Cada módulo de edición (documentos, hojas, presentaciones, PDF) vivirá en `renderer/modules/<módulo>` y en `core/formats/<formato>`, y compartirá el sistema de archivos, los diálogos, los ajustes y el lenguaje visual.
+Cada módulo es independiente: la aplicación le entrega los bytes del archivo y él devuelve bytes
+al guardar (`EditorHandle.serialize`) y HTML autocontenido para imprimir o exportar
+(`toPrintableHtml`), o su propio PDF (`exportPdf`). Todo lo demás (pestañas, guardar, guardar como,
+conflictos, recuperación, cambios externos, impresión) es común. Los detalles de cada módulo están
+en `docs/modulos/`.
+
+Los editores abiertos permanecen montados aunque no se vean, así que cambiar de pestaña no pierde
+cambios, historial de deshacer ni posición. La lectura y la escritura de los formatos se hacen en
+*web workers* para no bloquear la interfaz con archivos grandes.
 
 ## Seguridad
 
 - La interfaz no tiene acceso a Node: `contextIsolation`, `sandbox` y sin `nodeIntegration`.
-- El proceso principal solo lee o escribe rutas que el usuario ha elegido (diálogo, recientes, favoritos, carpetas añadidas o argumentos de inicio). Cualquier otra devuelve `access-denied`; hay una prueba de extremo a extremo que lo comprueba.
-- La interfaz se sirve desde `astra://app` con CSP estricta: sin scripts externos, sin `eval`, sin conexiones a Internet.
-- La ventana no navega fuera de la aplicación y no concede permisos del navegador (cámara, ubicación…).
-- Los archivos con macros (`.docm`, `.xlsm`…) se rechazan. El JavaScript y los formularios XFA de los PDF no se ejecutan.
-- No hay telemetría ni servicios en la nube.
+- El proceso principal solo lee o escribe rutas que el usuario ha elegido (diálogo, recientes,
+  favoritos, carpetas añadidas, arrastrar a la ventana o argumentos de inicio). Cualquier otra
+  devuelve `access-denied`; hay una prueba de extremo a extremo que lo comprueba.
+- La interfaz se sirve desde `astra://app` con CSP estricta: sin scripts externos, sin `eval`,
+  sin conexiones a Internet. El HTML que se imprime se renderiza en una sesión aparte sin
+  JavaScript ni red.
+- La ventana no navega fuera de la aplicación y no concede permisos del navegador (cámara,
+  ubicación…), salvo escribir en el portapapeles al copiar y la pantalla completa de las
+  presentaciones. Leer el portapapeles no está permitido: se pega solo con Ctrl V. Los enlaces se
+  abren en el navegador del sistema.
+- Los archivos con macros (`.docm`, `.xlsm`…) se rechazan; las macros de un `.xlsx`/`.pptx` no se
+  ejecutan ni se conservan. El JavaScript y los formularios XFA de los PDF no se ejecutan.
+- No hay telemetría ni servicios en la nube. La única conexión opcional es la comprobación de
+  actualizaciones en GitHub, desactivada por defecto.
+- El OCR se hace en el equipo con tesseract.js y los datos de idioma incluidos en la aplicación.
 
 ## Guardado y recuperación
 
-- **Guardado atómico**: se escribe un temporal en la misma carpeta, se fuerza a disco y se renombra sobre el original. Si algo falla, el original queda intacto. Reintenta ante bloqueos breves del antivirus de Windows.
-- **Versiones**: antes de sobrescribir se guarda una copia en `%APPDATA%/Astra Archives/versiones` (por defecto las 10 últimas).
-- **Conflictos**: al guardar se compara la huella (fecha y tamaño) con la que tenía el archivo al abrirlo; si otra aplicación lo cambió, se avisa en lugar de sobrescribir.
-- **Crear y duplicar nunca sobrescriben** un archivo existente.
-- **Recuperación**: almacén de instantáneas listo en `core/files/recovery.ts`; lo usarán los editores a partir de la fase 2.
+- **Guardado atómico**: se escribe un temporal en la misma carpeta, se fuerza a disco y se
+  renombra sobre el original. Si algo falla, el original queda intacto. Reintenta ante bloqueos
+  breves del antivirus de Windows.
+- **Versiones**: antes de sobrescribir se guarda una copia en
+  `%APPDATA%/Astra Archives/versiones` (por defecto las 10 últimas). Se consultan desde el menú
+  del archivo (*Versiones anteriores…*): guardar una como copia o restaurarla (el contenido que
+  había pasa también al historial). Al renombrar, el historial acompaña al archivo.
+- **Conflictos**: al guardar se compara la huella (fecha y tamaño) con la que tenía el archivo al
+  abrirlo; si otra aplicación lo cambió, se avisa en lugar de sobrescribir.
+- **Crear, duplicar y las plantillas nunca sobrescriben** un archivo existente.
+- **Recuperación**: mientras hay cambios sin guardar se guardan instantáneas periódicas; al
+  arrancar tras un cierre inesperado se ofrece recuperarlas.
+- **Elementos no compatibles**: si un archivo tiene contenido que el editor no puede representar,
+  se avisa al abrirlo diciendo qué se perderá si se guarda encima y se recomienda «Guardar como».
 
 ## Bibliotecas y licencias
 
 | Biblioteca | Uso | Licencia |
 |---|---|---|
-| electron | Aplicación de escritorio | MIT |
+| electron, electron-vite | Aplicación de escritorio | MIT |
 | react, react-dom | Interfaz | MIT |
+| @tiptap/* (ProseMirror) | Edición de texto enriquecido en documentos y presentaciones | MIT |
 | pdfjs-dist | Visualización de PDF | Apache-2.0 |
-| pdf-lib | Crear y modificar PDF | MIT |
+| @cantoo/pdf-lib | Crear, modificar y cifrar PDF | MIT |
+| tesseract.js | OCR local | Apache-2.0 |
 | docx | Escribir DOCX | MIT |
-| exceljs | Leer y escribir XLSX | MIT |
-| pptxgenjs | Escribir PPTX | MIT |
-| jszip | Leer paquetes OOXML | MIT (doble licencia MIT/GPL; se usa bajo MIT) |
+| exceljs | Leer y escribir XLSX (celdas y estilos) | MIT |
+| jszip, fast-xml-parser | Leer y escribir paquetes OOXML | MIT |
+| diff | Comparar documentos | BSD-3-Clause |
 | lucide-react | Iconos | ISC |
 
-Todas permiten uso comercial y distribución cerrada.
+Todas permiten uso comercial y distribución cerrada. El motor de fórmulas, los lectores y
+escritores de DOCX y PPTX, los gráficos y la paginación son propios.
 
-**Descartadas por licencia**: HyperFormula (GPL-3.0; obligaría a publicar el código de la aplicación) y MuPDF (AGPL). Para el motor de fórmulas se construirá uno propio (fase 3); para la redacción permanente de PDF y el cifrado se evaluarán PDFium (BSD) y qpdf (Apache-2.0) en la fase 5.
-
-Dependencias transitivas con avisos de seguridad (`uuid` en exceljs, `image-size` en pptxgenjs) se fuerzan a versiones corregidas con `overrides` en package.json. `npm audit` da 0 vulnerabilidades.
+**Descartadas por licencia**: HyperFormula (GPL-3.0) y MuPDF (AGPL). pptxgenjs se usa solo en
+las pruebas para generar presentaciones de otra aplicación.
 
 ## Pruebas
 
-- `npm test`: pruebas unitarias de la capa de archivos y formatos (crear, reabrir, detectar dañados, cifrados, macros, guardado atómico, conflictos, versiones, recuperación, permisos).
-- `npm run test:e2e`: arranca la aplicación real con Playwright y una carpeta de datos aislada; crea documentos, abre PDF, renombra, comprueba cambios externos, persistencia tras reiniciar y bloqueo de rutas no elegidas. Guarda capturas en `tests/e2e/capturas/`.
+- `npm test`: pruebas unitarias de la capa de archivos y de cada núcleo (fórmulas y funciones,
+  lectura y escritura de DOCX, XLSX, PPTX y CSV con ida y vuelta, operaciones de edición,
+  plantillas, PDF).
+- `npm run test:e2e`: arranca la aplicación real con Playwright y una carpeta de datos aislada y
+  recorre cada módulo de principio a fin: abrir, editar, guardar y releer el archivo, exportar a
+  PDF (comprobando las páginas), buscar, filtros, presentación, recuperación, cambios externos,
+  bloqueo de rutas no elegidas. Guarda capturas en `tests/e2e/capturas/`.
 - CI en `windows-latest` ejecuta todo lo anterior y genera el instalador.
 
-## Limitaciones conocidas (fase 1)
+## Limitaciones conocidas
 
-- Los documentos de Word, Excel y PowerPoint se abren, se validan y se resume su contenido, pero **todavía no se editan**. La interfaz lo dice en cada archivo.
-- El visor PDF muestra, amplía, gira la vista, navega y permite seleccionar y copiar texto. No edita todavía, no busca texto y no muestra anotaciones de formularios.
-- CSV, ODT, ODS, ODP y los formatos de Office 97-2003 se reconocen pero no se abren.
-- Los documentos de Office protegidos con contraseña se detectan pero no se descifran.
-- Sin plantillas: solo documentos en blanco.
-- Las asociaciones de archivos con Windows no se registran (se ofrecerán con consentimiento).
-- El instalador no está firmado: Windows SmartScreen mostrará un aviso.
-- Las pruebas usan documentos generados con las propias bibliotecas; falta un corpus de documentos reales de Office de distintas complejidades.
+Cada módulo documenta las suyas en `docs/modulos/`. Las generales:
+
+- ODT, ODS, ODP y los formatos de Office 97-2003 se reconocen pero no se abren.
+- Los documentos de Office protegidos con contraseña se detectan pero no se descifran (los PDF sí).
+- El instalador no está firmado: Windows SmartScreen mostrará un aviso la primera vez.
+- Las pruebas usan documentos generados con las propias bibliotecas y algunos de otras
+  aplicaciones; conviene probar con documentos reales de distintas procedencias.

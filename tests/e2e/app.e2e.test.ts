@@ -1,104 +1,40 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { _electron as electron, type ElectronApplication, type Locator, type Page } from 'playwright-core'
 import { promises as fs } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import type { ElectronApplication, Page } from 'playwright-core'
+import {
+  answerOpenDialog,
+  answerSaveDialog,
+  createSession,
+  hasCount,
+  hasText,
+  hasTheme,
+  quit,
+  samplePdf,
+  shots,
+  until,
+  view
+} from './helpers'
 
-/**
- * Arranca la aplicación real (out/main/index.js) con una carpeta de datos aislada.
- * Los diálogos nativos de Windows se sustituyen por respuestas fijas, porque una
- * prueba automática no puede pulsar en ellos.
- */
-
-const root = path.resolve(__dirname, '../..')
-const shots = path.join(root, 'tests', 'e2e', 'capturas')
 let work: string
-let userData: string
 let docs: string
-
-/** Espera hasta que la condición se cumpla (los cambios de la interfaz no son instantáneos). */
-async function until(what: string, fn: () => Promise<boolean>, timeout = 8000) {
-  const end = Date.now() + timeout
-  let last: unknown
-  while (Date.now() < end) {
-    try {
-      if (await fn()) return
-    } catch (err) {
-      last = err
-    }
-    await new Promise((r) => setTimeout(r, 100))
-  }
-  throw new Error(`No se cumplió a tiempo: ${what}${last ? ` (${String(last)})` : ''}`)
-}
-const hasCount = (l: Locator, n: number) => until(`${n} elementos`, async () => (await l.count()) === n)
-const hasText = (l: Locator, t: string, timeout?: number) =>
-  until(`texto «${t}»`, async () => ((await l.first().textContent()) ?? '').includes(t), timeout)
-const hasTheme = (p: Page, t: string) =>
-  until(`tema ${t}`, async () => (await p.locator('html').getAttribute('data-theme')) === t)
-
-async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
-  const app = await electron.launch({
-    args: [root, '--no-sandbox'],
-    env: { ...process.env, ASTRA_USER_DATA: userData, ELECTRON_RENDERER_URL: '' },
-    cwd: root
-  })
-  const page = await app.firstWindow()
-  await page.setViewportSize({ width: 1360, height: 860 })
-  await page.waitForSelector('.shell')
-  return { app, page }
-}
-
-/** Siguiente diálogo «Guardar como» devolverá esta ruta. */
-async function answerSaveDialog(app: ElectronApplication, filePath: string) {
-  await app.evaluate(({ dialog }, p) => {
-    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: p })) as typeof dialog.showSaveDialog
-  }, filePath)
-}
-
-async function answerOpenDialog(app: ElectronApplication, filePaths: string[]) {
-  await app.evaluate(({ dialog }, p) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: p })) as typeof dialog.showOpenDialog
-  }, filePaths)
-}
-
-async function samplePdf(file: string, pages: number) {
-  const pdf = await PDFDocument.create()
-  const font = await pdf.embedFont(StandardFonts.Helvetica)
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-  for (let i = 1; i <= pages; i++) {
-    const page = pdf.addPage([595, 842])
-    page.drawText(`Informe trimestral — página ${i}`, { x: 56, y: 770, size: 22, font: bold })
-    page.drawRectangle({ x: 56, y: 740, width: 120, height: 4, color: rgb(0.86, 0.24, 0.26) })
-    for (let l = 0; l < 22; l++) {
-      page.drawText('Texto de ejemplo que se puede seleccionar y copiar desde el visor.', {
-        x: 56,
-        y: 700 - l * 22,
-        size: 12,
-        font,
-        color: rgb(0.2, 0.2, 0.25)
-      })
-    }
-  }
-  await fs.writeFile(file, await pdf.save())
-}
+let session: Awaited<ReturnType<typeof createSession>>
+const launch = () => session.launch()
 
 describe('Astra Archives (aplicación completa)', () => {
   let app: ElectronApplication
   let page: Page
 
   beforeAll(async () => {
-    work = await fs.mkdtemp(path.join(os.tmpdir(), 'astra-e2e-'))
-    userData = path.join(work, 'datos')
-    docs = path.join(work, 'Documentos')
-    await fs.mkdir(docs, { recursive: true })
-    await fs.mkdir(shots, { recursive: true })
+    session = await createSession()
+    work = session.work
+    docs = session.docs
     ;({ app, page } = await launch())
   })
 
   afterAll(async () => {
-    await app?.close().catch(() => undefined)
-    await fs.rm(work, { recursive: true, force: true })
+    await quit(app)
+    await session.cleanup()
   })
 
   it('arranca en la pantalla de inicio con las cuatro hojas para crear', async () => {
@@ -113,7 +49,7 @@ describe('Astra Archives (aplicación completa)', () => {
     await answerSaveDialog(app, target)
     await page.locator('.create-tile', { hasText: 'Documento' }).click()
     await page.waitForSelector('.tab[aria-selected="true"]:has-text("Carta.docx")')
-    await hasText(page.locator('.facts'), 'Párrafos')
+    await hasText(view(page).locator('.doc-bar'), 'Carta.docx')
     const bytes = await fs.readFile(target)
     expect(bytes.subarray(0, 2).toString()).toBe('PK')
   })
@@ -128,8 +64,8 @@ describe('Astra Archives (aplicación completa)', () => {
       await page.locator('.create-tile', { hasText: label }).click()
       await page.waitForSelector(`.tab[aria-selected="true"]:has-text("${name}")`)
     }
-    await hasCount(page.locator('.data-table'), 0) // ahora está activa la presentación
-    await hasText(page.locator('.facts'), '16:9')
+    await hasText(view(page).locator('.doc-bar'), 'Propuesta.pptx')
+    await hasCount(page.locator('.tab:not(.tab-home)'), 3)
   })
 
   it('abre un PDF de varias páginas y lo pinta con su capa de texto', async () => {
@@ -137,12 +73,12 @@ describe('Astra Archives (aplicación completa)', () => {
     await samplePdf(pdfPath, 4)
     await answerOpenDialog(app, [pdfPath])
     await page.keyboard.press('Control+o')
-    await page.waitForSelector('.pdf-page[data-page="1"] canvas', { timeout: 20000 })
-    await page.waitForSelector('.pdf-page[data-page="1"] .textLayer span')
-    expect(await page.locator('.pdf-toolbar').textContent()).toContain('de 4')
-    const text = await page.locator('.pdf-page[data-page="1"] .textLayer').textContent()
+    await view(page).locator('.pdf-page[data-page="1"] canvas').waitFor({ timeout: 20000 })
+    await view(page).locator('.pdf-page[data-page="1"] .textLayer span').first().waitFor()
+    expect(await view(page).locator('.pdf-toolbar').textContent()).toContain('de 4')
+    const text = await view(page).locator('.pdf-page[data-page="1"] .textLayer').textContent()
     expect(text).toContain('Informe trimestral')
-    await page.waitForSelector('.thumb[data-thumb="1"] canvas')
+    await view(page).locator('.thumb[data-thumb="1"] canvas').waitFor()
     await page.screenshot({ path: path.join(shots, '02-visor-pdf.png') })
 
     // Zoom y navegación
@@ -164,7 +100,7 @@ describe('Astra Archives (aplicación completa)', () => {
     await page.locator('.tab', { hasText: 'Carta.docx' }).click()
     await new Promise((r) => setTimeout(r, 300))
     await fs.appendFile(path.join(docs, 'Carta.docx'), Buffer.from([0]))
-    await hasText(page.locator('.notice[role="status"]'), 'ha cambiado fuera', 10000)
+    await hasText(view(page).locator('.doc-banner'), 'ha cambiado fuera', 10000)
   })
 
   it('la búsqueda global encuentra archivos por nombre aproximado', async () => {
@@ -191,7 +127,7 @@ describe('Astra Archives (aplicación completa)', () => {
 
   it('cambia a tema oscuro y lo recuerda tras reiniciar, junto con los recientes', async () => {
     await page.keyboard.press('Control+,')
-    await page.getByRole('button', { name: 'Oscuro' }).click()
+    await page.getByRole('button', { name: 'Oscuro', exact: true }).click()
     await hasTheme(page, 'dark')
     expect(await page.locator('.settings').textContent()).toContain('Astra Archives 0.1.0')
     await page.screenshot({ path: path.join(shots, '05-ajustes-oscuro.png') })
@@ -213,5 +149,87 @@ describe('Astra Archives (aplicación completa)', () => {
     await samplePdf(secret, 1)
     const res = await page.evaluate((p) => (globalThis as any).astra.files.readBytes(p), secret)
     expect(res).toMatchObject({ ok: false, error: { code: 'access-denied' } })
+  })
+
+  it('la barra lateral se oculta y se vuelve a mostrar, y lo recuerda', async () => {
+    await page.getByRole('button', { name: 'Ocultar la barra lateral' }).click()
+    await hasCount(page.locator('.sidebar'), 0)
+    await page.reload()
+    await page.waitForSelector('.shell')
+    await hasCount(page.locator('.sidebar'), 0)
+    await page.getByRole('button', { name: 'Mostrar la barra lateral' }).click()
+    await hasCount(page.locator('.sidebar'), 1)
+  })
+
+  it('copiar al portapapeles y la pantalla completa funcionan; leer el portapapeles no', async () => {
+    const res = await page.evaluate(async () => {
+      const g = globalThis as any
+      const out: string[] = []
+      try {
+        await g.navigator.clipboard.writeText('copiado desde Astra')
+        out.push('escribir:sí')
+      } catch {
+        out.push('escribir:no')
+      }
+      try {
+        await g.navigator.clipboard.readText()
+        out.push('leer:sí')
+      } catch {
+        out.push('leer:no')
+      }
+      try {
+        await g.document.documentElement.requestFullscreen()
+        out.push(`completa:${!!g.document.fullscreenElement}`)
+        await g.document.exitFullscreen()
+      } catch {
+        out.push('completa:no')
+      }
+      return out.join(' ')
+    })
+    expect(res).toBe('escribir:sí leer:no completa:true')
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('copiado desde Astra')
+  })
+
+  it('Ctrl Tab cambia de pestaña también desde una hoja de cálculo y Ctrl Mayús T reabre la cerrada', async () => {
+    for (const name of ['Propuesta.pptx', 'Ventas 2026.xlsx']) {
+      await page.locator('.tab-home').click()
+      await page.locator('.file-row', { hasText: name }).locator('.open-area').click()
+      await page.waitForSelector(`.tab[aria-selected="true"]:has-text("${name}")`)
+    }
+    // La hoja toma el foco al abrirse (un campo de texto oculto recibe lo que se escribe).
+    await until('foco en la hoja', () =>
+      page.evaluate(() => !!(globalThis as any).document.activeElement?.classList.contains('sg-input')), 20000)
+    await page.keyboard.press('Control+Tab')
+    await page.waitForSelector('.tab-home[aria-selected="true"]')
+    await page.keyboard.press('Control+Tab')
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Propuesta.pptx")')
+    await page.keyboard.press('Control+w')
+    await hasCount(page.locator('.tab', { hasText: 'Propuesta.pptx' }), 0)
+    await page.keyboard.press('Control+Shift+T')
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Propuesta.pptx")')
+  })
+
+  it('mover a la papelera un archivo abierto avisa de que se cerrará', async () => {
+    await page.locator('.tab-home').click()
+    const row = page.locator('.file-row', { hasText: 'Propuesta.pptx' })
+    await row.hover()
+    await row.getByRole('button', { name: /Más acciones/ }).click()
+    await page.getByRole('menuitem', { name: /papelera/ }).click()
+    await hasText(page.locator('.dialog'), 'Está abierto')
+    await page.getByRole('button', { name: 'Cancelar' }).click()
+  })
+
+  it('si un reciente ya no existe, el aviso permite quitarlo de la lista', async () => {
+    const gone = path.join(docs, 'Borrado.pdf')
+    await samplePdf(gone, 1)
+    await answerOpenDialog(app, [gone])
+    await page.keyboard.press('Control+o')
+    await page.waitForSelector('.tab[aria-selected="true"]:has-text("Borrado.pdf")')
+    await page.keyboard.press('Control+w')
+    await fs.rm(gone)
+    await page.locator('.tab-home').click()
+    await page.locator('.file-row', { hasText: 'Borrado.pdf' }).locator('.open-area').click()
+    await page.locator('.toast-error').getByRole('button', { name: 'Quitar de recientes' }).click()
+    await hasCount(page.locator('.file-row', { hasText: 'Borrado.pdf' }), 0)
   })
 })

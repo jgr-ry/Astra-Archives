@@ -6,7 +6,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   accent: '#5b5bd6',
   autosaveSeconds: 30,
-  versionsToKeep: 10
+  versionsToKeep: 10,
+  checkUpdates: false
 }
 
 const THEMES: ThemePreference[] = ['system', 'light', 'dark']
@@ -24,6 +25,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (typeof r.versionsToKeep === 'number' && Number.isFinite(r.versionsToKeep)) {
     s.versionsToKeep = Math.min(100, Math.max(1, Math.round(r.versionsToKeep)))
   }
+  if (typeof r.checkUpdates === 'boolean') s.checkUpdates = r.checkUpdates
   return s
 }
 

@@ -144,6 +144,12 @@ button {
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
+.shell.sidebar-hidden {
+  grid-template-columns: 1fr;
+}
+.shell.sidebar-hidden .main {
+  border-left: 0;
+}
 
 .main {
   display: grid;
@@ -331,6 +337,25 @@ kbd {
   border-top: 1px solid var(--line);
 }
 
+/* ── Barras de desplazamiento finas, al estilo de macOS ──────────────────── */
+
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background: var(--line-strong) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3) padding-box;
+}
+
 /* ── Barra de título y pestañas ────────────────────────────────────────── */
 
 .titlebar {
@@ -351,7 +376,30 @@ kbd {
   gap: 2px;
   min-width: 0;
   flex: 1;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  /* Deja ver la sombra de la pestaña activa sin recortarla. */
+  padding: 2px 1px;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab-list {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--text-2);
+  flex: none;
+}
+.tab-list:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 
 .tab {
@@ -360,7 +408,8 @@ kbd {
   align-items: center;
   gap: 7px;
   height: 30px;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 112px;
   max-width: 220px;
   padding: 0 6px 0 10px;
   border: 0;
@@ -407,6 +456,17 @@ kbd {
 }
 .tab-home {
   padding: 0 10px;
+  min-width: 0;
+  flex: none;
+}
+.tab > svg,
+.tab .tab-close,
+.tab .tab-dot {
+  flex: none;
+}
+.tab .tab-name {
+  flex: 1;
+  min-width: 0;
 }
 
 @keyframes tab-in {
@@ -870,6 +930,44 @@ kbd {
   font-size: 12px;
   color: var(--text-2);
 }
+.settings h2.settings-group {
+  margin: 22px 0 4px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.settings-select {
+  width: auto;
+  min-width: 170px;
+  margin-top: 0;
+}
+.settings-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+.settings-result {
+  color: var(--text) !important;
+}
+
+.shortcuts {
+  margin: 0;
+}
+.shortcuts div {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.shortcuts dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
 .swatches {
   display: flex;
   flex-wrap: wrap;
@@ -907,7 +1005,8 @@ kbd {
 .toasts {
   position: fixed;
   right: 16px;
-  bottom: 16px;
+  /* Por encima de la barra de estado de los editores (zoom, recuentos). */
+  bottom: 44px;
   z-index: 60;
   display: flex;
   flex-direction: column;
@@ -1058,6 +1157,91 @@ kbd {
 .data-table td.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* ── Barra común de los editores ─────────────────────────────────────── */
+
+.doc-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
+}
+.doc-bar-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.doc-bar-title strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-bar-title span {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.doc-bar-title span.unsaved {
+  color: var(--text-2);
+}
+.doc-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.doc-banner {
+  margin: 10px 16px 0;
+  flex: none;
+}
+.tab .tab-dirty {
+  background: var(--accent);
+}
+
+.dialog-list,
+.recovery-list {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dialog-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.recovery-list li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.recovery-list strong {
+  display: block;
+  font-weight: 600;
+}
+.recovery-list span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.versions-list {
+  max-height: min(360px, 50vh);
+  overflow-y: auto;
+}
+.versions-hint,
+.versions-empty {
+  font-size: 13px;
+  color: var(--text-2);
 }
 
 /* ── Visor PDF ───────────────────────────────────────────────────────── */
@@ -1282,4 +1466,59 @@ kbd {
   .file-date {
     display: none;
   }
+}
+
+/* ── Plantillas ───────────────────────────────────────────────────────── */
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+.template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 108px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--kind);
+  border-radius: var(--r-m);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.template-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--kind) 40%, var(--line));
+  box-shadow: var(--shadow-paper);
+  transform: translateY(-1px);
+}
+.template-card:disabled {
+  opacity: 0.6;
+}
+.template-card[aria-busy='true'] {
+  opacity: 1;
+  cursor: progress;
+}
+.template-kind {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--kind);
+}
+.template-card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.template-desc {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.templates-loading {
+  color: var(--text-3);
+  font-size: 13px;
 }

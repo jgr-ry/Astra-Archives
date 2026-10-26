@@ -5,11 +5,11 @@ import type { DocKind, FormatId, FormatInfo } from '@shared/types'
  * se actualiza a medida que cada módulo se completa, nunca antes.
  */
 export const FORMATS: Record<FormatId, FormatInfo> = {
-  docx: { id: 'docx', kind: 'document', extension: 'docx', label: 'Documento de Word', support: 'readonly' },
-  xlsx: { id: 'xlsx', kind: 'spreadsheet', extension: 'xlsx', label: 'Libro de Excel', support: 'readonly' },
-  pptx: { id: 'pptx', kind: 'presentation', extension: 'pptx', label: 'Presentación de PowerPoint', support: 'readonly' },
-  pdf: { id: 'pdf', kind: 'pdf', extension: 'pdf', label: 'Documento PDF', support: 'readonly' },
-  csv: { id: 'csv', kind: 'spreadsheet', extension: 'csv', label: 'Valores separados por comas', support: 'unsupported' },
+  docx: { id: 'docx', kind: 'document', extension: 'docx', label: 'Documento de Word', support: 'full' },
+  xlsx: { id: 'xlsx', kind: 'spreadsheet', extension: 'xlsx', label: 'Libro de Excel', support: 'full' },
+  pptx: { id: 'pptx', kind: 'presentation', extension: 'pptx', label: 'Presentación de PowerPoint', support: 'full' },
+  pdf: { id: 'pdf', kind: 'pdf', extension: 'pdf', label: 'Documento PDF', support: 'full' },
+  csv: { id: 'csv', kind: 'spreadsheet', extension: 'csv', label: 'Valores separados por comas', support: 'full' },
   odt: { id: 'odt', kind: 'document', extension: 'odt', label: 'Texto OpenDocument', support: 'unsupported' },
   ods: { id: 'ods', kind: 'spreadsheet', extension: 'ods', label: 'Hoja de cálculo OpenDocument', support: 'unsupported' },
   odp: { id: 'odp', kind: 'presentation', extension: 'odp', label: 'Presentación OpenDocument', support: 'unsupported' },

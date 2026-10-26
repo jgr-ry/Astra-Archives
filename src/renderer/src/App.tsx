@@ -1,10 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useStore } from './state/store'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
+import { useSidebarHidden } from './lib/sidebar'
 import { RenameDialog, Toasts, TrashDialog } from './components/Dialogs'
 import { SearchPalette } from './components/SearchPalette'
 import { SettingsDialog } from './components/SettingsDialog'
+import { ConflictDialog, RecoveryDialog, UnsavedDialog, VersionsDialog } from './components/FileDialogs'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { Home } from './views/Home'
 import { FavoritesView, FolderView, KindView, RecentsView } from './views/Library'
 import { DocumentView } from './views/DocumentView'
@@ -36,13 +39,43 @@ function useAppearance() {
   }, [state.info])
 }
 
+/** Abrir archivos arrastrándolos desde el Explorador a la ventana. */
+function useFileDrop() {
+  const { actions } = useStore()
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files')
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+    }
+    const drop = (e: DragEvent) => {
+      // Si un editor ya lo ha atendido (p. ej. una imagen en un documento), no se abre.
+      if (!hasFiles(e) || e.defaultPrevented) return
+      e.preventDefault()
+      const files = [...(e.dataTransfer?.files ?? [])]
+      if (files.length) void actions.openDropped(files)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [actions])
+}
+
 function useShortcuts() {
   const { state, actions } = useStore()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F1') {
+        e.preventDefault()
+        actions.setDialog({ type: 'shortcuts' })
+        return
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const key = e.key.toLowerCase()
-      const typing = (e.target as HTMLElement)?.matches?.('input, textarea, [contenteditable="true"]')
       if (key === 'k') {
         e.preventDefault()
         actions.setDialog(state.dialog?.type === 'search' ? null : { type: 'search' })
@@ -52,52 +85,88 @@ function useShortcuts() {
       } else if (key === ',') {
         e.preventDefault()
         actions.setDialog({ type: 'settings' })
+      } else if (key === 's' && state.view.type === 'tab') {
+        e.preventDefault()
+        if (e.shiftKey) void actions.saveAs(state.view.id)
+        else void actions.save(state.view.id)
+      } else if (key === 'p' && state.view.type === 'tab') {
+        e.preventDefault()
+        void actions.print(state.view.id)
+      } else if (key === 't' && e.shiftKey) {
+        e.preventDefault()
+        void actions.reopenClosed()
       } else if (key === 'w' && state.view.type === 'tab') {
         e.preventDefault()
         actions.closeTab(state.view.id)
-      } else if (key === 'tab' && !typing) {
-        e.preventDefault()
-        const order = ['home', ...state.tabs.map((t) => t.id)]
-        const cur = state.view.type === 'tab' ? state.view.id : 'home'
-        const next = order[(order.indexOf(cur) + (e.shiftKey ? -1 : 1) + order.length) % order.length]!
-        actions.setView(next === 'home' ? { type: 'home' } : { type: 'tab', id: next })
       }
     }
+    // Ctrl Tab cambia de pestaña aunque el foco esté en un campo de texto (en las hojas de cálculo
+    // siempre lo está). Se atiende en la fase de captura para que ningún editor lo use como Tab.
+    const onTabKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !e.ctrlKey || e.altKey || e.metaKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      const order = ['home', ...state.tabs.map((t) => t.id)]
+      const cur = state.view.type === 'tab' ? state.view.id : 'home'
+      const next = order[(order.indexOf(cur) + (e.shiftKey ? -1 : 1) + order.length) % order.length]!
+      actions.setView(next === 'home' ? { type: 'home' } : { type: 'tab', id: next })
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onTabKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onTabKey, true)
+    }
   }, [state.view, state.tabs, state.dialog, actions])
 }
 
 function Content() {
   const { state } = useStore()
   const v = state.view
+  // Las pestañas abiertas siguen montadas aunque no se vean: al volver a una se conserva todo
+  // (cambios sin guardar, deshacer, posición, selección), como en cualquier editor de escritorio.
+  const activeTab = v.type === 'tab' ? v.id : null
+  const tabs = state.tabs.map((tab) => <DocumentView key={tab.id} tab={tab} hidden={tab.id !== activeTab} />)
+  let page: ReactNode = null
   switch (v.type) {
     case 'home':
-      return <Home />
+      page = <Home />
+      break
     case 'recents':
-      return <RecentsView />
+      page = <RecentsView />
+      break
     case 'favorites':
-      return <FavoritesView />
+      page = <FavoritesView />
+      break
     case 'kind':
-      return <KindView kind={v.kind} />
+      page = <KindView kind={v.kind} />
+      break
     case 'folder':
-      return <FolderView key={v.path} path={v.path} />
-    case 'tab': {
-      const tab = state.tabs.find((t) => t.id === v.id)
-      return tab ? <DocumentView key={tab.id} tab={tab} /> : <Home />
-    }
+      page = <FolderView key={v.path} path={v.path} />
+      break
+    case 'tab':
+      if (!state.tabs.some((t) => t.id === v.id)) page = <Home />
+      break
   }
+  return (
+    <>
+      {page}
+      {tabs}
+    </>
+  )
 }
 
 export function App() {
   const { state } = useStore()
   useAppearance()
   useShortcuts()
+  useFileDrop()
+  const sidebarHidden = useSidebarHidden()
   if (!state.ready) return null
   const d = state.dialog
   return (
-    <div className="shell">
-      <Sidebar />
+    <div className={`shell${sidebarHidden ? ' sidebar-hidden' : ''}`}>
+      {!sidebarHidden && <Sidebar />}
       <div className="main">
         <TitleBar />
         <main className="content">
@@ -108,6 +177,11 @@ export function App() {
       {d?.type === 'rename' && <RenameDialog path={d.path} />}
       {d?.type === 'settings' && <SettingsDialog />}
       {d?.type === 'search' && <SearchPalette />}
+      {d?.type === 'unsaved' && <UnsavedDialog tabIds={d.tabIds} closingWindow={d.closingWindow} />}
+      {d?.type === 'conflict' && <ConflictDialog tabId={d.tabId} />}
+      {d?.type === 'recovery' && <RecoveryDialog />}
+      {d?.type === 'versions' && <VersionsDialog tabId={d.tabId} />}
+      {d?.type === 'shortcuts' && <ShortcutsDialog />}
       <Toasts />
     </div>
   )

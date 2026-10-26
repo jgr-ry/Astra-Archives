@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { atomicWrite, cleanupStaleTemps, stampOf, versionFolderFor } from '@core/files/atomic'
+import { atomicWrite, cleanupStaleTemps, listVersions, moveVersions, readVersion, stampOf, versionFolderFor } from '@core/files/atomic'
 import { createDocument, duplicateDocument, openDocument, renameDocument } from '@core/files/documents'
 import {
   addFolder,
@@ -67,6 +67,28 @@ describe('guardado atómico', () => {
     expect(kept).toHaveLength(2)
     expect(await fs.readFile(path.join(folder, kept[1]!), 'utf8')).toBe('v3')
     expect(await fs.readFile(path.join(folder, 'origen.txt'), 'utf8')).toBe(path.resolve(f))
+  })
+
+  it('lista las versiones de la más reciente a la más antigua, las lee y las mueve al renombrar', async () => {
+    const f = path.join(dir, 'informe.docx')
+    const versions = path.join(dir, 'versiones')
+    expect(await listVersions(versions, f)).toEqual([])
+    for (const v of ['uno', 'dos', 'tres']) {
+      await atomicWrite(f, v, { versionsDir: versions })
+      await new Promise((r) => setTimeout(r, 5))
+    }
+    const list = await listVersions(versions, f)
+    expect(list).toHaveLength(2)
+    expect(new Date(list[0]!.savedAt).getTime()).toBeGreaterThan(new Date(list[1]!.savedAt).getTime())
+    expect(Buffer.from(await readVersion(versions, f, list[0]!.id)).toString()).toBe('dos')
+    expect(list[1]!.size).toBe(3)
+    // Un identificador que no es una versión (p. ej. un intento de salir de la carpeta) no se lee.
+    await expect(readVersion(versions, f, '../../secreto.txt')).rejects.toMatchObject({ code: 'not-found' })
+    await expect(readVersion(versions, f, 'origen.txt')).rejects.toMatchObject({ code: 'not-found' })
+    const renamed = path.join(dir, 'informe final.docx')
+    await moveVersions(versions, f, renamed)
+    expect(await listVersions(versions, f)).toEqual([])
+    expect(await listVersions(versions, renamed)).toHaveLength(2)
   })
 
   it('si la carpeta destino no existe, falla con un error claro y no deja nada', async () => {

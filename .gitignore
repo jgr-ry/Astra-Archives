@@ -6,4 +6,9 @@ release/
 .DS_Store
 coverage/
 src/renderer/public/pdfjs/
+src/renderer/public/ocr/
 tests/e2e/capturas/
+.claude/
+
+# Capturas y registros de exploración temporales
+.scratch/

@@ -60,6 +60,15 @@ export interface FileStamp {
   size: number
 }
 
+/** Versión anterior de un archivo, guardada automáticamente antes de sobrescribirlo. */
+export interface FileVersion {
+  /** Nombre del archivo de la versión (identificador estable). */
+  id: string
+  /** Momento en que se guardó (ISO). */
+  savedAt: string
+  size: number
+}
+
 /** Información real extraída del archivo al abrirlo. */
 export type FileSummary =
   | { kind: 'document'; paragraphs: number; words: number; preview: string; pageSize?: { widthMm: number; heightMm: number } }
@@ -111,6 +120,8 @@ export interface Settings {
   autosaveSeconds: number
   /** Copias anteriores que se guardan de cada archivo al sobrescribirlo. */
   versionsToKeep: number
+  /** Comprobar actualizaciones al iniciar (la única función que usa Internet). Desactivado por defecto. */
+  checkUpdates: boolean
 }
 
 export interface RecoverySnapshot {
@@ -128,4 +139,43 @@ export interface AppInfo {
   /** Si la ventana usa el material Mica de Windows 11. */
   mica: boolean
   documentsDir: string
+}
+
+/** Opciones para convertir HTML en PDF (ver app.printToPdf). Medidas de pageSize en pulgadas. */
+export interface PrintOptions {
+  pageSize?: 'A3' | 'A4' | 'A5' | 'Legal' | 'Letter' | 'Tabloid' | { width: number; height: number }
+  landscape?: boolean
+  /** Por defecto se usan las páginas y márgenes definidos con @page en el CSS. */
+  preferCSSPageSize?: boolean
+  /** Márgenes en pulgadas; por defecto 0 (los pone el CSS con @page). */
+  margins?: { top?: number; bottom?: number; left?: number; right?: number }
+}
+
+/** Archivo elegido por el usuario con su contenido (insertar imágenes, unir PDF…). */
+export interface PickedFile {
+  path: string
+  name: string
+  bytes: Uint8Array
+}
+
+export interface SavedFile {
+  path: string
+  name: string
+  stamp: FileStamp
+}
+
+export interface FileFilter {
+  name: string
+  extensions: string[]
+}
+
+export type UpdateInfo =
+  | { status: 'available'; current: string; latest: string; url?: string; notes?: string }
+  | { status: 'current'; current: string; latest: string }
+  | { status: 'unavailable' | 'error'; current: string; message: string }
+
+export interface AssociationState {
+  /** Solo en la versión instalada para Windows. */
+  available: boolean
+  associated: boolean
 }

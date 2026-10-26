@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeTheme, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, screen, session, shell } from 'electron'
 import { promises as fs, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,6 +7,9 @@ import { cleanupStaleTemps } from '@core/files/atomic'
 import { sanitizeLibrary } from '@core/files/library'
 import { formatFromExtension } from '@core/formats/registry'
 import { sanitizeSettings } from '@core/settings'
+import { MIN_WINDOW, sanitizeWindowState, type WindowState } from '@core/windowState'
+import { attachContextMenu } from './contextMenu'
+import { installCrashLogging, log } from './log'
 import { registerIpc, type MainContext } from './ipc'
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol'
 import { JsonStore } from './store'
@@ -40,7 +43,9 @@ if (!app.requestSingleInstanceLock()) {
   let mainWindow: BrowserWindow | null = null
   const ctx: Partial<MainContext> & { pendingOpens: string[]; granted: Set<string> } = {
     pendingOpens: filesFromArgv(process.argv),
-    granted: new Set()
+    granted: new Set(),
+    unsaved: 0,
+    allowClose: false
   }
   ctx.pendingOpens.forEach((p) => ctx.granted.add(p))
 
@@ -54,17 +59,20 @@ if (!app.requestSingleInstanceLock()) {
     }
   })
 
-  const createWindow = (settings: JsonStore<import('@shared/types').Settings>) => {
+  const createWindow = (settings: JsonStore<import('@shared/types').Settings>, bounds: JsonStore<WindowState>) => {
     const mica = supportsMica()
     ctx.mica = mica
     const dark =
       settings.get().theme === 'dark' || (settings.get().theme === 'system' && nativeTheme.shouldUseDarkColors)
 
+    // La ventana se abre con el tamaño y la posición con que se cerró.
+    const saved = sanitizeWindowState(bounds.get(), screen.getAllDisplays().map((d) => d.workArea))
     mainWindow = new BrowserWindow({
-      width: 1360,
-      height: 860,
-      minWidth: 900,
-      minHeight: 600,
+      width: saved.width,
+      height: saved.height,
+      ...(saved.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}),
+      minWidth: MIN_WINDOW.width,
+      minHeight: MIN_WINDOW.height,
       show: false,
       title: 'Astra Archives',
       backgroundColor: mica ? '#00000000' : dark ? '#1c1c1e' : '#f5f5f7',
@@ -87,7 +95,33 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
 
-    mainWindow.once('ready-to-show', () => mainWindow?.show())
+    mainWindow.once('ready-to-show', () => {
+      if (saved.maximized) mainWindow?.maximize()
+      mainWindow?.show()
+    })
+    const remember = () => {
+      const w = mainWindow
+      if (!w || w.isDestroyed() || w.isMinimized() || w.isFullScreen()) return
+      const b = w.getNormalBounds()
+      void bounds.update(() => ({ width: b.width, height: b.height, x: b.x, y: b.y, maximized: w.isMaximized() })).catch(() => undefined)
+    }
+    let rememberTimer: NodeJS.Timeout | undefined
+    const rememberSoon = () => {
+      clearTimeout(rememberTimer)
+      rememberTimer = setTimeout(remember, 600)
+    }
+    mainWindow.on('resize', rememberSoon)
+    mainWindow.on('move', rememberSoon)
+    mainWindow.on('maximize', remember)
+    mainWindow.on('unmaximize', remember)
+    attachContextMenu(mainWindow)
+
+    // Con cambios sin guardar, cerrar la ventana pregunta antes (la interfaz muestra el diálogo).
+    mainWindow.on('close', (event) => {
+      if (ctx.allowClose || !ctx.unsaved) return
+      event.preventDefault()
+      mainWindow?.webContents.send(IPC.closeRequest)
+    })
     mainWindow.on('closed', () => {
       mainWindow = null
     })
@@ -107,13 +141,19 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   void app.whenReady().then(async () => {
+    installCrashLogging()
+    log('info', 'main', `Inicio de Astra Archives ${app.getVersion()} en ${process.platform} ${os.release()}`)
     app.setAppUserModelId('com.jgrry.astraarchives')
     if (!isDev) serveRenderer(path.join(__dirname, '../renderer'))
     // Sin menú nativo: la aplicación tiene sus propios atajos y así Ctrl +/− no amplía toda la ventana.
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
 
-    // Ningún permiso del navegador (cámara, micrófono, ubicación…) se concede a la interfaz.
-    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+    // Ningún permiso del navegador (cámara, micrófono, ubicación…) se concede a la interfaz, salvo
+    // escribir en el portapapeles al copiar y la pantalla completa de las presentaciones. Leer el
+    // portapapeles sigue sin estar permitido: el pegado llega solo con Ctrl V.
+    const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)))
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
 
     const userData = app.getPath('userData')
     const dirs = { versions: path.join(userData, 'versiones'), recovery: path.join(userData, 'recuperacion') }
@@ -123,14 +163,17 @@ if (!app.requestSingleInstanceLock()) {
 
     const library = await JsonStore.load(path.join(userData, 'biblioteca.json'), sanitizeLibrary)
     const settings = await JsonStore.load(path.join(userData, 'ajustes.json'), sanitizeSettings)
+    const windowState = await JsonStore.load(path.join(userData, 'ventana.json'), (raw) =>
+      sanitizeWindowState(raw, screen.getAllDisplays().map((d) => d.workArea))
+    )
     const watcher = new FileWatcher((event) => mainWindow?.webContents.send(IPC.filesExternalChange, event))
 
     Object.assign(ctx, { library, settings, watcher, dirs, window: () => mainWindow })
     registerIpc(ctx as MainContext)
-    createWindow(settings)
+    createWindow(settings, windowState)
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow(settings)
+      if (BrowserWindow.getAllWindows().length === 0) createWindow(settings, windowState)
     })
     app.on('before-quit', () => watcher.dispose())
   })

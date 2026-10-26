@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 import { useStore } from '../state/store'
-import { basename } from '../lib/format'
+import { basename, samePath } from '../lib/format'
 
 /** Capa modal: cierra con Esc o al pulsar fuera, y mantiene el foco dentro. */
 export function Modal({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
@@ -51,15 +51,23 @@ export function Modal({ children, onClose, label }: { children: ReactNode; onClo
 }
 
 export function TrashDialog({ path }: { path: string }) {
-  const { actions } = useStore()
+  const { state, actions } = useStore()
   const close = () => actions.setDialog(null)
   const confirm = useRef<HTMLButtonElement>(null)
   useEffect(() => confirm.current?.focus(), [])
+  const open = state.tabs.find((t) => samePath(t.file.path, path))
   return (
     <Modal onClose={close} label="Mover a la papelera">
       <div className="dialog">
         <h2>¿Mover «{basename(path)}» a la papelera?</h2>
         <p>Podrás recuperarlo desde la Papelera de reciclaje de Windows.</p>
+        {open && (
+          <p className="notice">
+            {open.dirty
+              ? 'Está abierto y tiene cambios sin guardar: se cerrará y esos cambios se perderán.'
+              : 'Está abierto: se cerrará su pestaña.'}
+          </p>
+        )}
         <div className="dialog-actions">
           <button className="btn" onClick={close}>
             Cancelar
@@ -152,6 +160,18 @@ export function Toasts() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <strong>{t.title}</strong>
             {t.detail && <p>{t.detail}</p>}
+            {t.action && (
+              <button
+                className="btn"
+                style={{ marginTop: 8 }}
+                onClick={() => {
+                  t.action?.run()
+                  actions.dismissToast(t.id)
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
           </div>
           <button className="icon-btn" aria-label="Cerrar aviso" onClick={() => actions.dismissToast(t.id)}>
             <X size={14} />
