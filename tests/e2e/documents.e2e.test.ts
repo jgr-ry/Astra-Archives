@@ -261,8 +261,11 @@ describe('Documentos', () => {
   it('pegar texto con color de otra aplicación se puede guardar (antes fallaba con «Invalid hex value»)', async () => {
     const file = await openNew('Color.docx', ['Primero.', 'Segundo.', 'Tercero.'].map((t) => new D.Paragraph(t)))
     await editor().locator('p', { hasText: 'Tercero.' }).click()
+    // En una pestaña recién abierta, el editor tarda un instante en leer el cursor del navegador.
+    await page.waitForTimeout(300)
     await page.keyboard.press('End')
     await page.keyboard.press('Enter')
+    await until('párrafo nuevo', async () => (await editor().locator('.de-section > p').count()) === 4)
     // Lo que pega el navegador desde una página web: colores rgb(), tamaños en px y listas de fuentes.
     await page.evaluate(`(() => {
       const el = document.querySelector('.doc-view:not([aria-hidden]) .de-doc .ProseMirror')
@@ -271,7 +274,7 @@ describe('Documentos', () => {
       data.setData('text/plain', 'Pegado')
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
     })()`)
-    await until('pegado', async () => (await editor().locator('p', { hasText: 'Pegado' }).count()) === 1)
+    await until('pegado', async () => (await editor().locator('.de-section > p').nth(3).textContent()) === 'Pegado')
     await save()
     const doc = (await readDocx(new Uint8Array(await fs.readFile(file)))).doc
     let style: Record<string, unknown> | undefined
@@ -294,8 +297,16 @@ describe('Documentos', () => {
 
   it('con el control de cambios, Retroceso al principio de un párrafo los une sin duplicar texto', async () => {
     await page.getByRole('button', { name: 'Activar el control de cambios' }).click()
-    await editor().locator('p', { hasText: 'Pegado' }).click()
-    await page.keyboard.press('Home')
+    // El editor lee la posición del cursor del navegador de forma asíncrona: una tecla pulsada
+    // al instante (solo pasa en pruebas automáticas) actuaría sobre la posición anterior.
+    const caretAtStart = () => page.evaluate(`(() => { const s = getSelection(); return s.anchorNode && s.anchorNode.textContent === 'Pegado' && s.anchorOffset === 0 })()`)
+    await until('cursor al principio de «Pegado»', async () => {
+      await editor().locator('p', { hasText: 'Pegado' }).click()
+      await page.waitForTimeout(150)
+      await page.keyboard.press('Home')
+      await page.waitForTimeout(250)
+      return (await caretAtStart()) === true
+    })
     await page.keyboard.press('Backspace')
     await until('unidos', async () => (await editor().locator('p', { hasText: 'Tercero.Pegado' }).count()) === 1)
     expect(await editor().locator('del').count()).toBe(0)
