@@ -5,8 +5,8 @@ import type { RenderOptions } from '@core/slides/render'
 import { SlideView } from './SlideView'
 
 /**
- * Modo presentación a pantalla completa. Avanza con clic, flechas, espacio, Intro o Av Pág;
- * retrocede con flecha izquierda, Re Pág o clic derecho; Esc sale. Reproduce las animaciones de
+ * Modo presentación a pantalla completa. Avanza con clic, flechas, espacio, Intro, Av Pág o la
+ * rueda del ratón; retrocede con flecha izquierda, Re Pág, clic derecho o la rueda; Esc sale. Reproduce las animaciones de
  * entrada (por clics) y las transiciones del modelo. La vista del moderador muestra además la
  * siguiente diapositiva, las notas y un cronómetro.
  */
@@ -150,6 +150,18 @@ export function Presenter({ pres, start, presenter, mediaUrl, onExit }: Presente
     e.stopPropagation()
   }
 
+  // Rueda del ratón: abajo avanza y arriba retrocede, un paso por gesto (un panel táctil envía muchos eventos).
+  const wheelAt = useRef(0)
+  const onWheel = (e: React.WheelEvent) => {
+    // Sobre las notas de la vista del moderador, la rueda las desplaza.
+    if (Math.abs(e.deltaY) < 4 || (e.target as HTMLElement).closest('.sx-pv-side')) return
+    const now = Date.now()
+    if (now - wheelAt.current < 350) return
+    wheelAt.current = now
+    if (e.deltaY > 0) next()
+    else back()
+  }
+
   // Estado de animación de cada elemento según el clic actual.
   const animOf = (s: Slide | undefined, step: number, enter: number | null): Record<string, 'hidden' | 'enter'> => {
     const out: Record<string, 'hidden' | 'enter'> = {}
@@ -209,6 +221,7 @@ export function Presenter({ pres, start, presenter, mediaUrl, onExit }: Presente
       className={`sx-show${presenter ? ' sx-show-presenter' : ''}`}
       tabIndex={-1}
       onKeyDown={onKey}
+      onWheel={onWheel}
       role="dialog"
       aria-modal="true"
       aria-label={presenter ? 'Vista del moderador' : 'Presentación'}

@@ -23,7 +23,6 @@ import {
   type Presentation,
   type Slide,
   type SlideElement,
-  type TableElement,
   type Theme
 } from '@core/slides/model'
 import { DEFAULT_THEME, newSlide } from '@core/slides/themes'
@@ -46,7 +45,7 @@ import {
   newShape,
   newTable,
   newTextBox,
-  scaleTable,
+  rescaleSlide,
   setCell,
   type RunProps
 } from '@core/slides/edit'
@@ -132,6 +131,8 @@ interface Clip {
   media: Record<string, Media>
   text: string
   fromSlide?: string
+  /** Tamaño de la presentación de origen (las diapositivas se ajustan al pegarlas en otra). */
+  size: Presentation['size']
   pastes: number
 }
 /** Portapapeles interno (compartido entre presentaciones abiertas). */
@@ -171,6 +172,14 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   const [chartEdit, setChartEdit] = useState<string | null>(null)
   const [notice, setNotice] = useState(initial.warnings.length > 0)
   const thumbsRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  /**
+   * Lleva el foco al lienzo si estaba en las miniaturas: con elementos recién insertados o pegados,
+   * Supr y las flechas deben actuar sobre ellos y no sobre la diapositiva.
+   */
+  const focusCanvas = () => {
+    if (thumbsRef.current?.contains(document.activeElement)) rootRef.current?.querySelector<HTMLElement>('.sx-stage')?.focus({ preventScroll: true })
+  }
   const servicesRef = useRef(services)
   servicesRef.current = services
   const W = slideWidth(pres)
@@ -303,6 +312,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
         (p) => ({ ...p, media: Object.keys(media).length ? { ...p.media, ...media } : p.media, slides: p.slides.map((x) => (x.id === id ? { ...x, elements: place(x.elements) } : x)) }),
         { sel: els.map((e) => e.id) }
       )
+      focusCanvas()
       if (opts.edit && els[0]) window.setTimeout(() => setEditing({ id: els[0]!.id, selectAll: true }), 0)
     },
     [actions, setEditing]
@@ -354,6 +364,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
           }),
           { sel: [first!.id] }
         )
+        focusCanvas()
       } else addElements(added, media, { replace: replaceId })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -402,7 +413,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
     const els = s.elements.filter((e) => cur.sel.includes(e.id))
     if (!els.length) return false
     const text = els.map(elementText).filter(Boolean).join('\n') || 'Elementos de Astra Archives'
-    clip = { kind: 'elements', elements: structuredClone(els), media: mediaOf(presRef.current, els), text, fromSlide: s.id, pastes: cut ? -1 : 0 }
+    clip = { kind: 'elements', elements: structuredClone(els), media: mediaOf(presRef.current, els), text, fromSlide: s.id, size: presRef.current.size, pastes: cut ? -1 : 0 }
     void navigator.clipboard?.writeText(text).catch(() => undefined)
     if (cut) removeSelection()
     return true
@@ -410,7 +421,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   const copySlide = (cut: boolean) => {
     const s = live.current.slide
     if (!s) return false
-    clip = { kind: 'slides', slides: [structuredClone(s)], media: mediaOf(presRef.current, [], [s]), text: slideTitle(s) || 'Diapositiva de Astra Archives', pastes: 0 }
+    clip = { kind: 'slides', slides: [structuredClone(s)], media: mediaOf(presRef.current, [], [s]), text: slideTitle(s) || 'Diapositiva de Astra Archives', size: presRef.current.size, pastes: 0 }
     void navigator.clipboard?.writeText(clip.text).catch(() => undefined)
     if (cut) deleteSlide()
     return true
@@ -421,7 +432,8 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       const p = presRef.current
       const tmp: Presentation = { ...p, slides: clip.slides }
       const { pres: dup } = duplicateSlides(tmp, clip.slides.map((s) => s.id))
-      const fresh = dup.slides.filter((s) => !clip!.slides!.some((o) => o.id === s.id))
+      const from = clip.size
+      const fresh = dup.slides.filter((s) => !clip!.slides!.some((o) => o.id === s.id)).map((s) => rescaleSlide(s, from, p.size))
       const at = live.current.st.pres.slides.findIndex((s) => s.id === live.current.st.slideId) + 1
       const media = clip.media
       actions.commit((pp) => ({ ...pp, media: { ...pp.media, ...media }, slides: [...pp.slides.slice(0, at), ...fresh, ...pp.slides.slice(at)] }), { slideId: fresh[0]?.id, sel: [] })
@@ -471,11 +483,55 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
     if (!sel.length) return
     const ids = new Set(sel)
     updateSlide((s) => ({ ...s, elements: s.elements.map((e) => (ids.has(e.id) ? fn(e) : e)) }), key ? { key } : {})
+    fitTextHeights([...ids])
+  }
+
+  /**
+   * Los cuadros que crecen con el texto («grow») ajustan su alto también cuando cambia el texto
+   * sin editarlo: al estrecharlos o al cambiar el tamaño de letra o las viñetas desde la cinta.
+   * Se mide el texto ya pintado y el ajuste se suma al mismo paso de deshacer.
+   */
+  const fitTextHeights = (ids: string[]) => {
+    window.requestAnimationFrame(() => {
+      const s = live.current.slide
+      const board = rootRef.current?.querySelector('.sx-board')
+      if (!s || !board) return
+      const heights = new Map<string, number>()
+      for (const e of s.elements) {
+        if (!ids.includes(e.id) || e.kind !== 'shape' || !e.text || e.text.autofit !== 'grow' || e.rot || editingRef.current?.id === e.id) continue
+        const content = board.querySelector<HTMLElement>(`.sl [data-id="${CSS.escape(e.id)}"] .st > div`)
+        if (!content) continue
+        // scrollHeight: si el texto ya no cabe, el bloque se encoge al alto del cuadro y el resto desborda.
+        const need = Math.ceil(content.scrollHeight + e.text.insets[1] + e.text.insets[3])
+        if (Math.abs(need - e.h) >= 1) heights.set(e.id, need)
+      }
+      if (!heights.size) return
+      const sid = s.id
+      actions.commit((p) => ({ ...p, slides: p.slides.map((x) => (x.id !== sid ? x : { ...x, elements: x.elements.map((e) => (heights.has(e.id) ? { ...e, h: heights.get(e.id)! } : e)) })) }), { amend: true })
+    })
   }
   const te = () => (textEditor && !textEditor.isDestroyed ? textEditor : null)
 
+  /**
+   * Deshacer mientras se escribe, cuando el editor de texto ya no tiene nada que deshacer: termina
+   * la edición y deshace en la presentación. Si en esta edición se había escrito (y el editor ya lo
+   * ha deshecho todo), el último paso guardado equivale al estado actual y se salta, para que la
+   * pulsación deshaga de verdad la acción anterior (p. ej. quitar el cuadro de texto recién
+   * insertado), como en PowerPoint.
+   */
+  const undoFromText = () => {
+    const cur = editingRef.current
+    const key = live.current.st.lastKey
+    const typed = !!cur && !!key && (key === `text:${cur.id}` || key.startsWith(`cell:${cur.id}:`))
+    // Sin el borrado automático del cuadro vacío: lo resuelve el propio deshacer.
+    editingRef.current = null
+    setEditingState(null)
+    actions.undo()
+    if (typed) actions.undo()
+  }
+
   const ops: RibbonOps = {
-    undo: () => (te() && editorFmt?.canUndo ? te()!.chain().focus().undo().run() : (setEditing(null), actions.undo())),
+    undo: () => (te() && editorFmt?.canUndo ? te()!.chain().focus().undo().run() : editingRef.current ? undoFromText() : actions.undo()),
     redo: () => (te() && editorFmt?.canRedo ? te()!.chain().focus().redo().run() : (setEditing(null), actions.redo())),
     newSlide: (l) => newSlideAt(l),
     duplicateSlide,
@@ -628,18 +684,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       const size = kind === '4:3' ? SIZE_4_3 : SIZE_16_9
       actions.commit((p) => {
         if (p.size.cx === size.cx && p.size.cy === size.cy) return p
-        const w0 = slideWidth(p)
-        const h0 = slideHeight(p)
-        const w1 = size.cx / 12700
-        const h1 = size.cy / 12700
-        const k = Math.min(w1 / w0, h1 / h0)
-        const ox = (w1 - w0 * k) / 2
-        const oy = (h1 - h0 * k) / 2
-        const scaleEl = (e: SlideElement): SlideElement => {
-          const base = { ...e, x: e.x * k + ox, y: e.y * k + oy, w: e.w * k, h: e.h * k }
-          return e.kind === 'table' ? scaleTable({ ...(base as TableElement) }, base.w, base.h) : base
-        }
-        return { ...p, size: { ...size }, slides: p.slides.map((s) => ({ ...s, elements: s.elements.map(scaleEl) })) }
+        return { ...p, size: { ...size }, slides: p.slides.map((s) => rescaleSlide(s, p.size, size)) }
       })
     },
     setTransition: (type, dir) =>
@@ -733,7 +778,6 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
 
   /* Atajos de teclado */
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined)
-  const rootRef = useRef<HTMLDivElement>(null)
   keyRef.current = (e: KeyboardEvent) => {
     // Con varias pestañas abiertas, solo responde la presentación visible.
     if (!rootRef.current?.offsetParent) return
@@ -764,6 +808,7 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
       if (key === 'd') return e.preventDefault(), inThumbs || !s.length ? duplicateSlide() : duplicateSelection()
       if (key === 'a') {
         e.preventDefault()
+        focusCanvas()
         if (slide) actions.select(slide.elements.map((x) => x.id))
         return
       }
@@ -826,51 +871,83 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   }, [])
 
   /* Menús contextuales */
-  const openCanvasMenu = (at: { x: number; y: number }, hitId: string | null) => {
+  // Las opciones del menú se ejecutan con las funciones del último render: el clic derecho cambia
+  // antes la diapositiva o la selección, y las de este render aún verían las anteriores.
+  const latest = useRef({ ops, copySelection, copySlide, pasteInternal, duplicateSelection, removeSelection, duplicateSlide, deleteSlide, newSlideAt, moveSlide })
+  latest.current = { ops, copySelection, copySlide, pasteInternal, duplicateSelection, removeSelection, duplicateSlide, deleteSlide, newSlideAt, moveSlide }
+  const openCanvasMenu = (at: { x: number; y: number }, hitId: string | null, inText = false) => {
     const cur = live.current
+    const L = () => latest.current
+    const ed = te()
+    if (inText && ed) {
+      // Dentro del texto que se edita, el menú es el del texto (no corta ni borra el cuadro entero).
+      const clipboard = (cmd: 'cut' | 'copy') => {
+        ed.commands.focus()
+        document.execCommand(cmd)
+      }
+      const hasSel = !ed.state.selection.empty
+      setMenu({
+        at,
+        label: 'Texto',
+        items: [
+          ...(hasSel
+            ? [
+                { label: 'Cortar', onSelect: () => clipboard('cut') },
+                { label: 'Copiar', onSelect: () => clipboard('copy') }
+              ]
+            : []),
+          { label: 'Seleccionar todo el texto', onSelect: () => ed.chain().focus().setTextSelection({ from: 1, to: Math.max(1, ed.state.doc.content.size - 1) }).run() }
+        ]
+      })
+      return
+    }
     const hit = hitId ? cur.slide?.elements.find((e) => e.id === hitId) : undefined
+    // Selección que quedará tras el clic derecho (el lienzo la cambia si el elemento no estaba elegido).
+    const after = hit && cur.slide ? (cur.st.sel.includes(hit.id) ? cur.st.sel : expandGroups(cur.slide, [hit.id])) : []
+    const units = new Set(cur.slide?.elements.filter((e) => after.includes(e.id)).map((e) => e.groupId ?? e.id)).size
     const items: MenuEntry[] = hit
       ? [
           ...(hasText(hit) && hit.kind !== 'table' ? [{ label: 'Editar texto', onSelect: () => setEditing({ id: hit.id, selectAll: true }) }] : []),
           ...(hit.kind === 'chart' ? [{ label: 'Editar datos del gráfico', onSelect: () => setChartEdit(hit.id) }] : []),
-          { label: 'Cortar', onSelect: () => copySelection(true) },
-          { label: 'Copiar', onSelect: () => copySelection(false) },
-          ...(clip ? [{ label: 'Pegar', onSelect: () => pasteInternal() }] : []),
-          { label: 'Duplicar', onSelect: duplicateSelection },
+          { label: 'Cortar', onSelect: () => L().copySelection(true) },
+          { label: 'Copiar', onSelect: () => L().copySelection(false) },
+          ...(clip ? [{ label: 'Pegar', onSelect: () => L().pasteInternal() }] : []),
+          { label: 'Duplicar', onSelect: () => L().duplicateSelection() },
           'separator',
-          { label: 'Traer al frente', onSelect: () => ops.zorder('front') },
-          { label: 'Enviar al fondo', onSelect: () => ops.zorder('back') },
-          ...(cur.st.sel.length > 1 ? [{ label: 'Agrupar', onSelect: ops.group }] : []),
-          ...(hit.groupId ? [{ label: 'Desagrupar', onSelect: ops.ungroup }] : []),
+          { label: 'Traer al frente', onSelect: () => L().ops.zorder('front') },
+          { label: 'Enviar al fondo', onSelect: () => L().ops.zorder('back') },
+          ...(units > 1 ? [{ label: 'Agrupar', onSelect: () => L().ops.group() }] : []),
+          ...(hit.groupId ? [{ label: 'Desagrupar', onSelect: () => L().ops.ungroup() }] : []),
           'separator',
-          { label: 'Eliminar', onSelect: removeSelection, danger: true }
+          { label: 'Eliminar', onSelect: () => L().removeSelection(), danger: true }
         ]
       : [
-          ...(clip ? [{ label: 'Pegar', onSelect: () => pasteInternal() }] : []),
-          { label: 'Seleccionar todo', onSelect: () => cur.slide && actions.select(cur.slide.elements.map((x) => x.id)) },
-          { label: 'Nueva diapositiva', onSelect: () => newSlideAt('title-content') },
+          ...(clip ? [{ label: 'Pegar', onSelect: () => L().pasteInternal() }] : []),
+          { label: 'Seleccionar todo', onSelect: () => live.current.slide && actions.select(live.current.slide.elements.map((x) => x.id)) },
+          { label: 'Nueva diapositiva', onSelect: () => L().newSlideAt('title-content') },
           { label: 'Notas del orador', onSelect: () => setNotesOpen(true) }
         ]
     setMenu({ at, items, label: hit ? 'Elemento' : 'Diapositiva' })
   }
   const openSlideMenu = (at: { x: number; y: number }, id: string | null) => {
+    const L = () => latest.current
     const s = id ? pres.slides.find((x) => x.id === id) : undefined
     const i = s ? pres.slides.indexOf(s) : -1
     const items: MenuEntry[] = s
       ? [
-          { label: 'Nueva diapositiva', onSelect: () => newSlideAt('title-content') },
-          { label: 'Duplicar diapositiva', onSelect: duplicateSlide },
-          { label: 'Copiar diapositiva', onSelect: () => copySlide(false) },
-          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => pasteInternal() }] : []),
-          { label: s.hidden ? 'Mostrar diapositiva' : 'Ocultar diapositiva', onSelect: ops.toggleHidden },
-          ...(i > 0 ? [{ label: 'Subir', onSelect: () => moveSlide(s.id, i - 1) }] : []),
-          ...(i < pres.slides.length - 1 ? [{ label: 'Bajar', onSelect: () => moveSlide(s.id, i + 2) }] : []),
+          { label: 'Nueva diapositiva', onSelect: () => L().newSlideAt('title-content') },
+          { label: 'Duplicar diapositiva', onSelect: () => L().duplicateSlide() },
+          { label: 'Copiar diapositiva', onSelect: () => L().copySlide(false) },
+          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => L().pasteInternal() }] : []),
+          { label: s.hidden ? 'Mostrar diapositiva' : 'Ocultar diapositiva', onSelect: () => L().ops.toggleHidden() },
+          ...(i > 0 ? [{ label: 'Subir', onSelect: () => L().moveSlide(s.id, i - 1) }] : []),
+          ...(i < pres.slides.length - 1 ? [{ label: 'Bajar', onSelect: () => L().moveSlide(s.id, i + 2) }] : []),
           'separator',
-          { label: 'Eliminar diapositiva', onSelect: deleteSlide, danger: true }
+          { label: 'Eliminar diapositiva', onSelect: () => L().deleteSlide(), danger: true }
         ]
       : [
-          { label: 'Nueva diapositiva', onSelect: () => newSlideAt('title-content') },
-          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => pasteInternal() }] : [])
+          { label: 'Nueva diapositiva', onSelect: () => L().newSlideAt('title-content') },
+          ...(clip?.kind === 'slides' ? [{ label: 'Pegar diapositiva', onSelect: () => L().pasteInternal() }] : [])
         ]
     setMenu({ at, items, label: 'Diapositiva' })
   }
@@ -881,7 +958,8 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
   const zoomPct = Math.round((scale / PX_PER_PT) * 100)
   const stepZoom = (d: 1 | -1) => {
     const cur = scale / PX_PER_PT
-    const next = d > 0 ? (ZOOMS.find((z) => z > cur + 0.001) ?? ZOOMS[ZOOMS.length - 1]!) : ([...ZOOMS].reverse().find((z) => z < cur - 0.001) ?? ZOOMS[0]!)
+    // Un nivel a menos de un 5 % del actual (p. ej. 67 % desde «ajustar» en 66 %) no se nota: se salta.
+    const next = d > 0 ? (ZOOMS.find((z) => z > cur * 1.05) ?? ZOOMS[ZOOMS.length - 1]!) : ([...ZOOMS].reverse().find((z) => z < cur / 1.05) ?? ZOOMS[0]!)
     setZoom(next)
   }
   const centerRef = useRef<HTMLDivElement>(null)
@@ -956,7 +1034,9 @@ function SlidesEditor({ tab, setDirty, register, services, initial }: EditorProp
               editing={editing}
               onSelect={(ids) => actions.select(ids)}
               onCommit={(fn, opts) => updateSlide(fn, opts)}
+              onResized={fitTextHeights}
               onEdit={setEditing}
+              onUndoOut={() => undoFromText()}
               onEditor={setTextEditor}
               onPickImageFor={(id) => void pickImages(id)}
               onEditChart={(id) => setChartEdit(id)}

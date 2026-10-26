@@ -72,7 +72,7 @@ export const SLIDE_CSS = `
 .sl .st>div,.sl .st .ProseMirror{outline:none;min-height:1em}
 .sl p.sp{position:relative;margin:0;padding:0;line-height:calc(1.2 * var(--ls,1));min-height:1em}
 .sl p.sp[data-b]{padding-left:var(--ind)}
-.sl p.sp[data-b]::before{position:absolute;left:calc(var(--ind) - ${BULLET_INDENT_PT}px);white-space:nowrap}
+.sl p.sp[data-b]::before{position:absolute;left:calc(var(--ind) - ${BULLET_INDENT_PT}px);white-space:nowrap;color:var(--bc)}
 .sl p.sp[data-b="bullet"]::before{content:"\\2022"}
 ${Array.from({ length: 9 }, (_, l) => `.sl p.sp[data-l="${l}"]:not([data-b="number"]){counter-reset:n${l}}.sl p.sp[data-b="number"][data-l="${l}"]{counter-increment:n${l}}.sl p.sp[data-b="number"][data-l="${l}"]::before{content:counter(n${l}) "."}`).join('\n')}
 .sl p.sp.prompt{color:#8a8f98}
@@ -132,7 +132,14 @@ function paragraphHtml(p: Paragraph, theme: Theme, role: 'heading' | 'body', pro
   const endCss = p.endRun ? runCss(p.endRun, theme, role) : ''
   // El tamaño del párrafo es el de su primer run (o el del final), como en PowerPoint.
   const first = p.runs[0]
-  const pCss = [style, first?.size !== undefined ? `font-size:${px(first.size)}` : p.endRun?.size !== undefined ? `font-size:${px(p.endRun.size)}` : ''].filter(Boolean).join(';')
+  // La viñeta toma el tamaño y el color del primer run, como en PowerPoint (--bc solo lo usa la viñeta).
+  const pCss = [
+    style,
+    first?.size !== undefined ? `font-size:${px(first.size)}` : p.endRun?.size !== undefined ? `font-size:${px(p.endRun.size)}` : '',
+    attrs['data-b'] && first?.color ? `--bc:${cssColor(first.color, theme)}` : ''
+  ]
+    .filter(Boolean)
+    .join(';')
   const a = Object.entries(attrs)
     .map(([k, v]) => ` ${k}="${esc(prompt && k === 'class' ? `${v} prompt` : v)}"`)
     .join('')

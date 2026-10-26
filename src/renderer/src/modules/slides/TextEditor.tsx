@@ -10,7 +10,7 @@ import Strike from '@tiptap/extension-strike'
 import Link from '@tiptap/extension-link'
 import { UndoRedo } from '@tiptap/extensions'
 import { Plugin } from '@tiptap/pm/state'
-import type { Paragraph, Run, Theme } from '@core/slides/model'
+import { cssColor, type Paragraph, type Run, type Theme } from '@core/slides/model'
 import { paragraphAttrs, runCss } from '@core/slides/render'
 import { docToParagraphs, paragraphsToDoc, type PMJson } from '@core/slides/richtext'
 
@@ -34,7 +34,7 @@ function paraFromAttrs(a: Record<string, unknown>): Paragraph {
   }
 }
 
-function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back: boolean) => boolean }, flags: () => RunProps) {
+function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back: boolean) => boolean; onUndoOut?: () => void }, flags: () => RunProps) {
   const SlideParagraph = Node.create({
     name: 'paragraph',
     priority: 1000,
@@ -58,7 +58,10 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
     renderHTML({ node }) {
       const { attrs, style } = paragraphAttrs(paraFromAttrs(node.attrs))
       const end = node.attrs['endRun'] ? runCss(node.attrs['endRun'] as RunProps, theme) : ''
-      return ['p', { ...attrs, style: end ? `${style};${end}` : style }, 0]
+      // Como el renderizador: el tamaño del párrafo y el color de la viñeta son los del primer run.
+      const rs = node.firstChild?.marks.find((m) => m.type.name === 'runStyle')?.attrs as { size?: number | null; color?: string | null } | undefined
+      const first = [rs?.size ? `font-size:${rs.size}px` : '', attrs['data-b'] && rs?.color ? `--bc:${cssColor(rs.color, theme)}` : ''].filter(Boolean).join(';')
+      return ['p', { ...attrs, style: [style, end, first].filter(Boolean).join(';') }, 0]
     }
   })
   const RunStyle = Mark.create({
@@ -106,6 +109,8 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
   })
   const Keys = Extension.create({
     name: 'slideKeys',
+    // Antes que el historial del editor (Ctrl Z sin nada que deshacer en el texto).
+    priority: 1000,
     addKeyboardShortcuts() {
       const level = (d: number) =>
         this.editor.commands.command(({ tr, state }) => {
@@ -120,6 +125,12 @@ function slideExtensions(theme: Theme, keys: { onExit: () => void; onTab?: (back
       return {
         Escape: () => {
           keys.onExit()
+          return true
+        },
+        // Sin nada que deshacer en el texto, Ctrl Z sale de la edición y deshace en la presentación.
+        'Mod-z': () => {
+          if (!keys.onUndoOut || this.editor.can().undo()) return false
+          keys.onUndoOut()
           return true
         },
         // Seleccionar todo el texto sin seleccionar los párrafos en sí: al escribir encima se
@@ -168,6 +179,8 @@ export interface TextEditorProps {
   /** Altura que necesita el texto (para los cuadros que crecen con el texto). */
   onMeasure?: (contentHeight: number) => void
   onTab?: (back: boolean) => boolean
+  /** Ctrl Z cuando el texto ya no tiene nada que deshacer. */
+  onUndoOut?: () => void
   /** Punto donde se hizo clic para colocar el cursor. */
   caretAt?: { x: number; y: number }
   /** Texto que se escribió para empezar a editar. */
@@ -197,7 +210,8 @@ export function TextEditor(p: TextEditorProps) {
     () =>
       slideExtensions(p.theme, {
         onExit: () => cb.current.onExit(),
-        onTab: p.onTab ? (back) => cb.current.onTab?.(back) ?? false : undefined
+        onTab: p.onTab ? (back) => cb.current.onTab?.(back) ?? false : undefined,
+        onUndoOut: () => cb.current.onUndoOut?.()
       }, () => cb.current.defaults),
     // El editor se crea una vez por sesión de edición.
     // eslint-disable-next-line react-hooks/exhaustive-deps

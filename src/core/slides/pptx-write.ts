@@ -209,7 +209,8 @@ function paragraphXml(p: Paragraph, theme: Theme, rels: Rels | undefined): strin
   let runs = ''
   for (const r of p.runs) {
     const { text, ...props } = r
-    const parts = text.split('\n')
+    // El tabulador vertical (salto de línea al copiar de PowerPoint) es un salto de línea.
+    const parts = text.split(/\n|\u000B/)
     parts.forEach((part, i) => {
       if (i > 0) runs += `<a:br>${rPrXml(props, theme, rels)}</a:br>`
       if (part) runs += `<a:r>${rPrXml(props, theme, rels)}<a:t>${esc(part)}</a:t></a:r>`
@@ -703,7 +704,7 @@ function notesMasterXml(): string {
 
 function notesSlideXml(notes: string): string {
   const paras = notes
-    .split('\n')
+    .split(/\r?\n|\u000B/)
     .map((line) => `<a:p>${line ? `<a:r><a:rPr lang="es-ES" dirty="0"/><a:t>${esc(line)}</a:t></a:r>` : ''}<a:endParaRPr lang="es-ES"/></a:p>`)
     .join('')
   const img = `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Imagen de diapositiva"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>`

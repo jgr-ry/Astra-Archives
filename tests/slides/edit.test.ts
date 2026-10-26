@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { SIZE_16_9, bodyText, emptyPresentation, para, type Paragraph, type ShapeElement, type TableElement } from '@core/slides/model'
+import { SIZE_16_9, SIZE_4_3, bodyText, emptyPresentation, para, type Paragraph, type ShapeElement, type TableElement } from '@core/slides/model'
 import { THEMES, newSlide } from '@core/slides/themes'
-import { applyLayout, copyElements, deleteCol, deleteRow, formatElementParagraphs, formatElementText, insertCol, insertRow, newShape, newTable, newTextBox, scaleTable, unmergeAll } from '@core/slides/edit'
+import { applyLayout, copyElements, deleteCol, deleteRow, formatElementParagraphs, formatElementText, insertCol, insertRow, newShape, newTable, newTextBox, parseChartNumber, rescaleSlide, scaleTable, unmergeAll } from '@core/slides/edit'
 import { docToParagraphs, paragraphsToDoc } from '@core/slides/richtext'
 
 describe('Edición: formato de elementos completos', () => {
@@ -72,6 +72,27 @@ describe('Edición: tablas', () => {
     const s = scaleTable(t, 600, t.h * 2)
     expect(s.cols).toEqual([200, 200, 200])
     expect(s.rows[0]!.h).toBeCloseTo(t.rows[0]!.h * 2)
+  })
+})
+
+describe('Edición: diapositivas de otro tamaño', () => {
+  it('una diapositiva 16:9 pegada en una 4:3 cabe entera, centrada y sin deformarse', () => {
+    // Regresión: al pegar diapositivas entre presentaciones de distinto tamaño, lo que quedaba
+    // a la derecha se salía de la diapositiva.
+    const s = newSlide('blank', SIZE_16_9)
+    const wide = newShape('rect', 860, 100, 100, 50) // a la derecha (16:9 mide 960 × 540 pt)
+    const table = newTable(2, 2, 0, 0, 960)
+    s.elements.push(wide, table)
+    const out = rescaleSlide(s, SIZE_16_9, SIZE_4_3)
+    const k = 720 / 960
+    const [w2, t2] = out.elements as [ShapeElement, TableElement]
+    expect(w2.x + w2.w).toBeCloseTo(720, 5)
+    expect(w2.w / w2.h).toBeCloseTo(2, 5)
+    expect(w2.y).toBeCloseTo((540 - 540 * k) / 2 + 100 * k, 5)
+    expect(t2.cols.reduce((a, b) => a + b, 0)).toBeCloseTo(720, 5)
+    expect(t2.rows.reduce((a, r) => a + r.h, 0)).toBeCloseTo(t2.h, 5)
+    // Del mismo tamaño no cambia nada.
+    expect(rescaleSlide(s, SIZE_16_9, SIZE_16_9)).toBe(s)
   })
 })
 
@@ -151,5 +172,22 @@ describe('Texto enriquecido: modelo ↔ editor', () => {
       ]
     })
     expect(back[0]!.runs).toEqual([{ text: 'ab', bold: true }, { text: 'c' }])
+  })
+})
+
+describe('Edición: datos de gráficos', () => {
+  it('entiende los números escritos en formato español', () => {
+    // Regresión: «1.500» se leía como 1,5 en lugar de mil quinientos.
+    expect(parseChartNumber('1.500')).toBe(1500)
+    expect(parseChartNumber('1.234.567')).toBe(1234567)
+    expect(parseChartNumber('1.234,5')).toBe(1234.5)
+    expect(parseChartNumber('2,5')).toBe(2.5)
+    expect(parseChartNumber('-1.500')).toBe(-1500)
+    expect(parseChartNumber(' 12 500 ')).toBe(12500)
+    // Un punto que no agrupa miles es decimal.
+    expect(parseChartNumber('2.5')).toBe(2.5)
+    expect(parseChartNumber('0.25')).toBe(0.25)
+    expect(parseChartNumber('')).toBe(0)
+    expect(parseChartNumber('abc')).toBeNaN()
   })
 })

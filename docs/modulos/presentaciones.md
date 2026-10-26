@@ -7,32 +7,37 @@
   interfaz (200 diapositivas con 12 MB de imágenes se escriben y se leen en ~1 s en las pruebas).
   El escritor genera OOXML directamente (no usa pptxgenjs) para conservar los colores del tema,
   degradados, grupos, transiciones, animaciones, marcadores y gráficos con sus datos.
-- **Miniaturas:** añadir (con diseño), duplicar, eliminar, ocultar, copiar y pegar diapositivas,
-  reordenar arrastrando o con Ctrl + flechas, menú contextual.
+- **Miniaturas:** añadir (con diseño), duplicar, eliminar, ocultar, copiar y pegar diapositivas
+  (también entre presentaciones; si son de distinto tamaño, la diapositiva pegada se ajusta a la de
+  destino), reordenar arrastrando o con Ctrl + flechas, menú contextual (actúa sobre la miniatura
+  del clic derecho).
 - **Lienzo:** seleccionar (clic, Mayús/Ctrl + clic, recuadro), mover con guías inteligentes
   (bordes y centros de la diapositiva y de los demás elementos; Alt las desactiva), redimensionar
   con 8 tiradores (Mayús mantiene la proporción; en imágenes es al revés), girar (Mayús: de 15 en
   15°), extremos de las líneas, zoom (Ctrl + rueda, botones, «ajustar»).
 - **Texto enriquecido en el sitio** (TipTap) con el mismo aspecto que la vista: fuente, tamaño,
   negrita, cursiva, subrayado, tachado, color (del tema o fijo), alineación, viñetas, numeración y
-  niveles (Tab / Mayús Tab). Sin editar, el formato se aplica a todo el texto de los elementos
-  elegidos. Los cuadros de texto crecen con el texto; un cuadro de texto que se deja vacío se
-  elimina.
+  niveles (Tab / Mayús Tab); con clic derecho en el texto que se edita, menú del texto (cortar,
+  copiar, seleccionar todo; para pegar, Ctrl V). Sin editar, el formato se aplica a todo el texto de los elementos
+  elegidos. Los cuadros de texto crecen con el texto (también al estrecharlos o al cambiar la letra
+  o las viñetas desde la cinta); un cuadro de texto que se deja vacío se elimina.
 - **Insertar:** cuadros de texto, 23 formas (con relleno y contorno: color, grosor, trazo,
   flecha), imágenes (archivo, pegar; WebP/SVG/AVIF se convierten a PNG), tablas (escribir con Tab
   entre celdas, filas y columnas, sombreado) y gráficos (columnas, barras, líneas, circular, con
-  editor de datos). Tablas, gráficos e imágenes ocupan el marcador de contenido vacío si lo hay.
+  editor de datos que admite números en formato español: «1.500», «2,5»). Tablas, gráficos e imágenes ocupan el marcador de contenido vacío si lo hay.
 - **Organizar:** capas, alinear, distribuir, agrupar/desagrupar, girar 90°, voltear.
 - **Diseños** (título, título y contenido, dos columnas, solo título, sección, imagen con título,
   en blanco): cambiar el diseño conserva el título y el contenido.
 - **Temas** (8), **fondos** (color, degradado, imagen; a una o a todas), tamaño 16:9 o 4:3.
-- **Notas del orador**, **deshacer y rehacer** (también dentro del texto que se edita).
+- **Notas del orador**, **deshacer y rehacer** (también dentro del texto que se edita: cuando el
+  texto ya no tiene nada que deshacer, Ctrl Z sale de la edición y sigue deshaciendo en la
+  presentación, p. ej. quita el cuadro recién insertado).
 - **Transiciones** (desvanecer, empujar, barrido, zoom; dirección y duración; a todas) y
   **animaciones de entrada** por clic (aparecer, desvanecer, desplazar hacia dentro, zoom), con su
   número de clic en el lienzo.
 - **Presentación** a pantalla completa (F5 desde el principio, Mayús F5 desde la actual): avanza
-  con clic, flechas, espacio, Intro o Av Pág; retrocede con flecha izquierda, Re Pág o clic
-  derecho; B/W pantalla negra/blanca; Esc sale. Reproduce transiciones y animaciones.
+  con clic, flechas, espacio, Intro, Av Pág o la rueda del ratón hacia abajo; retrocede con flecha
+  izquierda, Re Pág, clic derecho o la rueda hacia arriba; B/W pantalla negra/blanca; Esc sale. Reproduce transiciones y animaciones.
   **Vista del moderador** (Alt F5): diapositiva actual, siguiente, notas, cronómetro y hora.
 - **Exportar a PDF e imprimir** (una diapositiva por página, tamaño exacto de la diapositiva) y
   **exportar PNG** (una imagen de 1920 px de ancho por diapositiva).
@@ -49,7 +54,7 @@
 | Tecla | Acción |
 |---|---|
 | Ctrl Z / Ctrl Y | Deshacer / rehacer |
-| Supr | Eliminar los elementos elegidos (o la diapositiva, si el foco está en las miniaturas) |
+| Supr | Eliminar los elementos elegidos (o la diapositiva, si el foco está en las miniaturas; al insertar o pegar elementos el foco pasa al lienzo) |
 | Ctrl C / Ctrl X / Ctrl V | Copiar / cortar / pegar elementos o diapositivas |
 | Ctrl D | Duplicar elementos (o la diapositiva) |
 | Flechas | Mover 1 pt (Mayús: 10 pt); sin selección, cambiar de diapositiva |
@@ -58,6 +63,8 @@
 | Intro / F2 o empezar a escribir | Editar el texto del elemento elegido |
 | Ctrl M | Nueva diapositiva |
 | F5 / Mayús F5 / Alt F5 | Presentar desde el principio / desde la actual / vista del moderador |
+| Rueda del ratón (presentando) | Siguiente / anterior |
+| Ctrl + rueda | Acercar / alejar |
 
 ## Cómo encaja
 
@@ -85,14 +92,18 @@ El PNG se obtiene pintando ese mismo HTML en un SVG con `foreignObject` sobre un
   estabilidad de una segunda vuelta, partes y relaciones del paquete, archivos de pptxgenjs y de la
   plantilla de python-pptx (procede de PowerPoint: herencia de marcadores, gráfico con libro
   incrustado, grupos), rendimiento con 200 diapositivas, plantillas, renderizador, edición y texto
-  enriquecido.
+  enriquecido, ajuste de diapositivas a otro tamaño, números del editor de gráficos, color de las
+  viñetas y que el PPTX nunca lleve caracteres que XML no admite.
 - Extremo a extremo (`tests/e2e/slides.e2e.test.ts`): abrir un PPTX, editar el título, nueva
   diapositiva con cuadro de texto con formato, insertar forma y moverla/redimensionarla/girarla,
   flechas, deshacer/rehacer, copiar/pegar/duplicar, imagen desde archivo y pegada, notas, reordenar
   arrastrando, Ctrl M y cambio de diseño, tabla con Tab y fila nueva, gráfico con su editor de
   datos, tema y transición, guardar y releer el PPTX, PDF con una página por diapositiva y
   proporción 16:9, PNG de 1920 px, presentación (F5, avanzar, retroceder, Esc), vista del
-  moderador, animaciones clic a clic y aviso de contenido no compatible.
+  moderador, animaciones clic a clic, aviso de contenido no compatible, menú contextual sobre otra
+  miniatura u otro elemento, Supr tras insertar desde la cinta, Ctrl Z en el texto recién escrito,
+  menú del texto con clic derecho mientras se edita, alto de los cuadros al estrecharlos, datos del gráfico en formato español, rueda del ratón al
+  presentar, paso del zoom y pegar una diapositiva 16:9 en una presentación 4:3.
 - Los archivos generados se han abierto también con LibreOffice y python-pptx durante el
   desarrollo para comprobar que son válidos.
 

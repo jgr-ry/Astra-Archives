@@ -36,11 +36,16 @@ export interface CanvasProps {
   editing: EditTarget | null
   onSelect(ids: string[]): void
   onCommit(fn: (s: Slide) => Slide, opts?: { key?: string; sel?: string[] }): void
+  /** Elementos redimensionados (los cuadros que crecen con el texto ajustan su alto). */
+  onResized?(ids: string[]): void
   onEdit(t: EditTarget | null): void
+  /** Ctrl Z en el texto que se edita cuando este ya no tiene nada que deshacer. */
+  onUndoOut(): void
   onEditor(e: TiptapEditor | null): void
   onPickImageFor(placeholderId: string): void
   onEditChart(id: string): void
-  onContextMenu(at: { x: number; y: number }, hitId: string | null): void
+  /** `inText`: clic derecho dentro del texto que se está editando (menú de texto, no de elemento). */
+  onContextMenu(at: { x: number; y: number }, hitId: string | null, inText?: boolean): void
   /** Avisa del tamaño disponible para calcular el zoom «ajustar». */
   onStageSize(w: number, h: number): void
   /** Muestra el número de clic de cada animación (pestaña «Animaciones»). */
@@ -318,6 +323,7 @@ export function Canvas(p: CanvasProps) {
     if (preview && preview.size) {
       const map = preview
       p.onCommit((sl) => ({ ...sl, elements: sl.elements.map((x) => map.get(x.id) ?? x) }))
+      if (d.mode === 'resize') p.onResized?.([...map.keys()])
     }
     setPreview(null)
   }
@@ -334,6 +340,10 @@ export function Canvas(p: CanvasProps) {
 
   const onContext = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (p.editing && (e.target as HTMLElement).closest('.sx-editing')) {
+      p.onContextMenu({ x: e.clientX, y: e.clientY }, p.editing.id, true)
+      return
+    }
     const pt = toSlide(e.clientX, e.clientY)
     const hit = hitAt(pt.x, pt.y)
     if (hit && !p.sel.includes(hit.id)) p.onSelect(expandGroups(p.slide, [hit.id]))
@@ -414,6 +424,7 @@ export function Canvas(p: CanvasProps) {
           outerStyle={{ left: editEl.x, top: editEl.y, width: editEl.w, height: editEl.h, transform: editEl.rot ? `rotate(${editEl.rot}deg)` : undefined }}
           onChange={commitText}
           onExit={() => p.onEdit(null)}
+          onUndoOut={p.onUndoOut}
           onEditor={p.onEditor}
           onMeasure={onMeasure}
           caretAt={editing.caretAt}
@@ -437,6 +448,7 @@ export function Canvas(p: CanvasProps) {
             outerStyle={{ left: cellRect.x, top: cellRect.y, width: cellRect.w, minHeight: cellRect.h }}
             onChange={commitText}
             onExit={() => p.onEdit(null)}
+            onUndoOut={p.onUndoOut}
             onEditor={p.onEditor}
             onTab={nextCell}
             caretAt={editing.caretAt}

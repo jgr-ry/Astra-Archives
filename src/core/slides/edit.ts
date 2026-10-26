@@ -112,6 +112,19 @@ export function newChart(x: number, y: number, w: number, h: number): ChartEleme
   }
 }
 
+/**
+ * Número escrito en el editor de datos de un gráfico, en formato español o con punto decimal:
+ * «1.234,5», «1234,5», «1.500» (mil quinientos: el punto agrupa miles si separa grupos de tres
+ * cifras) o «2.5». Vacío es 0; si no es un número, NaN.
+ */
+export function parseChartNumber(v: string): number {
+  const t = v.trim().replace(/[\s\u00a0\u202f]/g, '')
+  if (!t) return 0
+  if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'))
+  if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''))
+  return Number(t)
+}
+
 /** Coloca una caja centrada en la diapositiva. */
 export function centered(pres: Presentation, w: number, h: number): { x: number; y: number } {
   return { x: Math.round((slideWidth(pres) - w) / 2), y: Math.round((slideHeight(pres) - h) / 2) }
@@ -262,6 +275,28 @@ export function scaleTable(t: TableElement, w: number, h: number): TableElement 
   const tw = t.cols.reduce((a, b) => a + b, 0) || 1
   const th = t.rows.reduce((a, r) => a + r.h, 0) || 1
   return { ...t, w, h, cols: t.cols.map((c) => (c * w) / tw), rows: t.rows.map((r) => ({ ...r, h: Math.max(8, (r.h * h) / th) })) }
+}
+
+/**
+ * Reescala los elementos de una diapositiva hecha para el tamaño `from` al tamaño `to`: escala
+ * uniforme (sin deformar) y centrada, como «Asegurar ajuste» de PowerPoint. El tamaño de letra no
+ * cambia. Se usa al cambiar el tamaño de la presentación y al pegar diapositivas de otra de distinto
+ * tamaño.
+ */
+export function rescaleSlide(slide: Slide, from: Presentation['size'], to: Presentation['size']): Slide {
+  if (from.cx === to.cx && from.cy === to.cy) return slide
+  const w0 = slideWidth({ size: from })
+  const h0 = slideHeight({ size: from })
+  const w1 = slideWidth({ size: to })
+  const h1 = slideHeight({ size: to })
+  const k = Math.min(w1 / w0, h1 / h0)
+  const ox = (w1 - w0 * k) / 2
+  const oy = (h1 - h0 * k) / 2
+  const scaleEl = (e: SlideElement): SlideElement => {
+    const base = { ...e, x: e.x * k + ox, y: e.y * k + oy, w: e.w * k, h: e.h * k }
+    return e.kind === 'table' ? scaleTable(base as TableElement, base.w, base.h) : base
+  }
+  return { ...slide, elements: slide.elements.map(scaleEl) }
 }
 
 // ── Diseños ────────────────────────────────────────────────────────────────
