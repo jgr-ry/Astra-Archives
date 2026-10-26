@@ -119,7 +119,6 @@ export function FindBar({
             onClick={() => {
               const tr = replaceCurrent(editor.state, replace)
               if (tr) editor.view.dispatch(tr)
-              step(1)
             }}
           >
             Reemplazar

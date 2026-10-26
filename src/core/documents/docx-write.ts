@@ -44,6 +44,7 @@ import {
   type StyleDef,
   type StyleId
 } from './model'
+import { cssColorToHex, cssFontName, cssSizeToPt } from './css'
 
 /**
  * Escritor de DOCX: convierte el modelo del editor en un documento de Word con la biblioteca `docx`.
@@ -56,7 +57,8 @@ type FileChild = Paragraph | Table
 
 const ptToTwips = (pt: number) => Math.round(pt * 20)
 const halfPoints = (pt: number) => Math.round(pt * 2)
-const hex = (c: string | undefined | null) => (c ? c.replace('#', '').toUpperCase() : undefined)
+/** Color en el formato de Word (6 cifras hexadecimales); los colores CSS pegados (`rgb(…)`) se convierten. */
+const hex = (c: string | undefined | null) => cssColorToHex(c)
 
 function lineSpacing(lh: string | undefined | null): { line: number; lineRule: (typeof LineRuleType)[keyof typeof LineRuleType] } | undefined {
   if (!lh) return undefined
@@ -113,6 +115,10 @@ interface WriteCtx {
   commentIds: Map<string, number>
   nextChangeId: number
   nextListInstance: number
+  /** Última lista numerada de primer nivel escrita: su instancia y el último número usado. */
+  lastNumbered: { instance: number; reference: string; last: number } | null
+  /** Listas que empiezan en un número distinto de 1 y no continúan la anterior. */
+  numberStarts: Set<number>
   inHeaderFooter: boolean
   /** Ancho útil de la página actual en twips (para tabulaciones del índice). */
   contentWidth: number
@@ -142,7 +148,8 @@ function markAttrs(marks: PMMark[] | undefined, type: string): Record<string, un
 function runOptions(marks: PMMark[] | undefined): Omit<IRunOptions, 'children' | 'text'> {
   const ts = markAttrs(marks, 'textStyle') as { color?: string; fontFamily?: string; fontSize?: string } | undefined
   const hl = markAttrs(marks, 'highlight') as { color?: string } | undefined
-  const size = ts?.fontSize ? Number.parseFloat(ts.fontSize) : undefined
+  const size = cssSizeToPt(ts?.fontSize)
+  const fill = hl ? (hl.color ? hex(hl.color) : 'FFFF00') : undefined
   return {
     bold: markAttrs(marks, 'bold') ? true : undefined,
     italics: markAttrs(marks, 'italic') ? true : undefined,
@@ -151,9 +158,9 @@ function runOptions(marks: PMMark[] | undefined): Omit<IRunOptions, 'children' |
     superScript: markAttrs(marks, 'superscript') ? true : undefined,
     subScript: markAttrs(marks, 'subscript') ? true : undefined,
     color: hex(ts?.color),
-    font: ts?.fontFamily ?? undefined,
-    size: size && Number.isFinite(size) ? halfPoints(size) : undefined,
-    shading: hl ? { type: ShadingType.CLEAR, fill: hex(hl.color ?? '#ffff00')!, color: 'auto' } : undefined
+    font: cssFontName(ts?.fontFamily),
+    size: size ? halfPoints(size) : undefined,
+    shading: fill ? { type: ShadingType.CLEAR, fill, color: 'auto' } : undefined
   }
 }
 
@@ -287,7 +294,8 @@ function closeComments(ctx: WriteCtx): ParagraphChild[] {
 /* ── Bloques ───────────────────────────────────────────────────────────── */
 
 interface ListInfo {
-  reference: 'astra-bullets' | 'astra-numbers'
+  /** astra-bullets, astra-numbers o astra-numbers-N (numerada que empieza en N). */
+  reference: string
   level: number
   instance: number
 }
@@ -331,12 +339,31 @@ function writeParagraph(ctx: WriteCtx, node: PMNode, list?: ListInfo, continuati
   })
 }
 
-function writeList(ctx: WriteCtx, node: PMNode, level: number, out: FileChild[], instance?: number) {
+/**
+ * Instancia de numeración de una lista numerada de primer nivel. Si empieza justo donde acabó la
+ * anterior (en Word, una lista interrumpida por otros párrafos sigue contando), comparte instancia
+ * con ella; si empieza en otro número, usa una definición que empieza en ese número.
+ */
+function numberedInstance(ctx: WriteCtx, node: PMNode): { reference: string; instance: number } {
+  const start = Math.max(1, Math.round(Number(node.attrs?.['start'] ?? 1)) || 1)
+  const prev = ctx.lastNumbered
+  let target: { reference: string; instance: number }
+  if (start > 1 && prev && prev.last + 1 === start) target = { reference: prev.reference, instance: prev.instance }
+  else if (start > 1) {
+    ctx.numberStarts.add(start)
+    target = { reference: `astra-numbers-${start}`, instance: ctx.nextListInstance++ }
+  } else target = { reference: 'astra-numbers', instance: ctx.nextListInstance++ }
+  ctx.lastNumbered = { ...target, last: start - 1 + (node.content ?? []).length }
+  return target
+}
+
+function writeList(ctx: WriteCtx, node: PMNode, level: number, out: FileChild[], instance?: number, reference?: string) {
   const ordered = node.type === 'orderedList'
+  const numbered = ordered && level === 0 && instance === undefined ? numberedInstance(ctx, node) : null
   const info: ListInfo = {
-    reference: ordered ? 'astra-numbers' : 'astra-bullets',
+    reference: numbered?.reference ?? reference ?? (ordered ? 'astra-numbers' : 'astra-bullets'),
     level: Math.min(level, 8),
-    instance: instance ?? (ordered ? ctx.nextListInstance++ : 0)
+    instance: numbered?.instance ?? instance ?? (ordered ? ctx.nextListInstance++ : 0)
   }
   for (const item of node.content ?? []) {
     let first = true
@@ -345,7 +372,8 @@ function writeList(ctx: WriteCtx, node: PMNode, level: number, out: FileChild[],
         out.push(writeParagraph(ctx, block, info, !first))
         first = false
       } else if (block.type === 'bulletList' || block.type === 'orderedList') {
-        writeList(ctx, block, level + 1, out, block.type === node.type && ordered ? info.instance : undefined)
+        const same = block.type === node.type && ordered
+        writeList(ctx, block, level + 1, out, same ? info.instance : undefined, same ? info.reference : undefined)
       } else {
         out.push(...writeBlock(ctx, block))
       }
@@ -374,14 +402,14 @@ function writeTable(ctx: WriteCtx, node: PMNode): Table {
           tableHeader: (row.content ?? []).every((c) => c.type === 'tableHeader') || undefined,
           children: (row.content ?? []).map((cell) => {
             const blocks = (cell.content ?? []).flatMap((b) => writeBlock(ctx, b))
-            const bg = cell.attrs?.['background'] as string | null | undefined
+            const bg = hex(cell.attrs?.['background'] as string | null | undefined)
             const cw = (cell.attrs?.['colwidth'] as number[] | null) ?? null
             return new TableCell({
               children: blocks.length ? blocks : [new Paragraph({})],
               columnSpan: Number(cell.attrs?.['colspan'] ?? 1) > 1 ? Number(cell.attrs?.['colspan']) : undefined,
               rowSpan: Number(cell.attrs?.['rowspan'] ?? 1) > 1 ? Number(cell.attrs?.['rowspan']) : undefined,
               width: cw ? { size: cw.reduce((a, b) => a + b, 0) * 15, type: WidthType.DXA } : undefined,
-              shading: bg ? { type: ShadingType.CLEAR, fill: hex(bg)!, color: 'auto' } : undefined
+              shading: bg ? { type: ShadingType.CLEAR, fill: bg, color: 'auto' } : undefined
             })
           })
         })
@@ -476,6 +504,8 @@ export async function writeDocx(doc: PMNode): Promise<Uint8Array> {
     commentIds: new Map(),
     nextChangeId: 1,
     nextListInstance: 1,
+    lastNumbered: null,
+    numberStarts: new Set(),
     inHeaderFooter: false,
     contentWidth: 9026
   }
@@ -555,16 +585,17 @@ export async function writeDocx(doc: PMNode): Promise<Uint8Array> {
             style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } }
           }))
         },
-        {
-          reference: 'astra-numbers',
+        ...[1, ...ctx.numberStarts].map((start) => ({
+          reference: start === 1 ? 'astra-numbers' : `astra-numbers-${start}`,
           levels: BULLETS.map((_, level) => ({
             level,
             format: NUMBER_FORMATS[level % 3]!,
             text: `%${level + 1}.`,
             alignment: AlignmentType.LEFT,
+            ...(level === 0 && start !== 1 ? { start } : {}),
             style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } }
           }))
-        }
+        }))
       ]
     },
     footnotes: ctx.footnotes,

@@ -166,7 +166,7 @@ function jsonWithToc(editor: TiptapEditor, result: PaginationResult | null): PMN
 
 function sectionContentWidth(page: PageSetup): number {
   const w = page.orientation === 'landscape' ? Math.max(page.width, page.height) : Math.min(page.width, page.height)
-  return twipsToPx(w - page.margins.left - page.margins.right)
+  return Math.max(38, twipsToPx(w - page.margins.left - page.margins.right))
 }
 
 /** Cada sección termina en párrafo (ver TrailingParagraph), también al abrir. */
@@ -513,7 +513,9 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
         panelOpen={panel}
         onTogglePanel={() => setPanel((v) => !v)}
         trackChanges={trackOn}
-        onToggleTrack={() => editor.chain().focus().command(({ tr }) => (tr.setDocAttribute('trackChanges', !trackOn), true)).run()}
+        // Activar o desactivar el control de cambios no se deshace con Ctrl Z (como en Word): antes,
+        // deshacer lo escrito acababa desactivándolo sin avisar.
+        onToggleTrack={() => editor.chain().focus().command(({ tr }) => (tr.setDocAttribute('trackChanges', !trackOn).setMeta('addToHistory', false), true)).run()}
       />
       {notice && (
         <div className="notice notice-warning de-notice" role="status">
@@ -525,7 +527,7 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
                 <strong>se perderán si guardas encima del archivo</strong>. Usa «Guardar como» (Ctrl Mayús S) para conservar el original.
               </p>
             )}
-            {initial.approximated.length > 0 && <p>Se muestran de forma aproximada: {initial.approximated.join(', ')}.</p>}
+            {initial.approximated.length > 0 && <p>Se muestran de forma aproximada (y así se guardarán): {initial.approximated.join(', ')}.</p>}
           </div>
           <button className="icon-btn" aria-label="Cerrar aviso" onClick={() => setNotice(false)}>
             <X size={15} />

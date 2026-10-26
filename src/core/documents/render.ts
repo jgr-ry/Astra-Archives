@@ -110,7 +110,8 @@ function wrapMark(html: string, m: PMMark, ctx: RenderCtx): string {
     case 'textStyle': {
       const st = [
         a['color'] ? `color:${a['color']}` : '',
-        a['fontFamily'] ? `font-family:${cssFont(a['fontFamily'])}` : '',
+        // Una lista de fuentes CSS (de documentos de versiones anteriores) se respeta tal cual, como en pantalla.
+        a['fontFamily'] ? `font-family:${/[,"']/.test(a['fontFamily']) ? a['fontFamily'] : cssFont(a['fontFamily'])}` : '',
         a['fontSize'] ? `font-size:${a['fontSize']}` : ''
       ]
         .filter(Boolean)
@@ -183,8 +184,10 @@ function blockHtml(n: PMNode, ctx: RenderCtx): string {
       return paragraphHtml(n, ctx)
     case 'bulletList':
       return `<ul>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</ul>`
-    case 'orderedList':
-      return `<ol>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</ol>`
+    case 'orderedList': {
+      const start = Number(n.attrs?.['start'] ?? 1)
+      return `<ol${Number.isFinite(start) && start !== 1 ? ` start="${start}"` : ''}>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</ol>`
+    }
     case 'listItem':
       return `<li>${(n.content ?? []).map((c) => blockHtml(c, ctx)).join('')}</li>`
     case 'table': {

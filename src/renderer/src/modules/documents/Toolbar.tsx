@@ -42,7 +42,7 @@ import {
   PaintBucket,
   GitPullRequestArrow
 } from 'lucide-react'
-import { STYLE_IDS, STYLE_LABELS, type StyleId } from '@core/documents/model'
+import { STYLE_IDS, STYLE_LABELS, docAttrs, type PMNode, type StyleId } from '@core/documents/model'
 import { ColorGrid, Dropdown, GridPicker, HIGHLIGHTS, MenuList, ToolButton, ToolGroup, ToolSelect, ToolSeparator } from '../common/ui'
 
 export const FONTS = ['Calibri', 'Cambria', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Segoe UI', 'Courier New']
@@ -70,6 +70,7 @@ export function Toolbar(p: ToolbarProps) {
     selector: ({ editor: e }) => {
       const para = e.getAttributes('paragraph')
       const ts = e.getAttributes('textStyle')
+      const styleDef = docAttrs({ type: 'doc', attrs: e.state.doc.attrs } as PMNode).styles[String(para['styleId'] ?? 'Normal') as StyleId]
       return {
         canUndo: e.can().undo(),
         canRedo: e.can().redo(),
@@ -85,7 +86,9 @@ export function Toolbar(p: ToolbarProps) {
         inList: e.isActive('listItem'),
         inTable: e.isActive('table'),
         styleId: String(para['styleId'] ?? 'Normal') as StyleId,
-        align: (para['textAlign'] as string | null) ?? 'left',
+        // Alineación efectiva: la del párrafo o, si no tiene, la de su estilo (p. ej. «Cita» va centrada).
+        align: (para['textAlign'] as string | null) ?? styleDef?.align ?? 'left',
+        styleAlign: styleDef?.align ?? 'left',
         lineHeight: (para['lineHeight'] as string | null) ?? '',
         font: (ts['fontFamily'] as string | undefined) ?? '',
         size: ts['fontSize'] ? String(Number.parseFloat(String(ts['fontSize']))) : '',
@@ -97,6 +100,9 @@ export function Toolbar(p: ToolbarProps) {
   })
   const chain = () => editor.chain().focus()
   const setPara = (attrs: Record<string, unknown>) => chain().updateAttributes('paragraph', attrs).run()
+  // Si la alineación elegida es la del estilo, se quita la directa; si no, se pone (antes «Alinear a la
+  // izquierda» quitaba la directa y un párrafo de estilo centrado seguía centrado).
+  const setAlign = (a: 'left' | 'center' | 'right' | 'justify') => setPara({ textAlign: a === s.styleAlign ? null : a })
 
   const indent = (dir: 1 | -1) => {
     if (s.inList) {
@@ -208,16 +214,16 @@ export function Toolbar(p: ToolbarProps) {
       </ToolGroup>
       <ToolSeparator />
       <ToolGroup label="Párrafo">
-        <ToolButton label="Alinear a la izquierda" active={s.align === 'left'} onClick={() => setPara({ textAlign: null })}>
+        <ToolButton label="Alinear a la izquierda" active={s.align === 'left'} onClick={() => setAlign('left')}>
           <AlignLeft size={16} />
         </ToolButton>
-        <ToolButton label="Centrar" active={s.align === 'center'} onClick={() => setPara({ textAlign: 'center' })}>
+        <ToolButton label="Centrar" active={s.align === 'center'} onClick={() => setAlign('center')}>
           <AlignCenter size={16} />
         </ToolButton>
-        <ToolButton label="Alinear a la derecha" active={s.align === 'right'} onClick={() => setPara({ textAlign: 'right' })}>
+        <ToolButton label="Alinear a la derecha" active={s.align === 'right'} onClick={() => setAlign('right')}>
           <AlignRight size={16} />
         </ToolButton>
-        <ToolButton label="Justificar" active={s.align === 'justify'} onClick={() => setPara({ textAlign: 'justify' })}>
+        <ToolButton label="Justificar" active={s.align === 'justify'} onClick={() => setAlign('justify')}>
           <AlignJustify size={16} />
         </ToolButton>
         <Dropdown label="Interlineado y espaciado" trigger={<Rows3 size={16} />}>

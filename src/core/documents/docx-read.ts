@@ -296,27 +296,70 @@ function readStyles(xml: XNode | undefined): StyleInfo {
 interface Numbering {
   /** numId → formato por nivel ('bullet' | 'decimal' | …) */
   levels: Map<string, string[]>
+  /** numId → definición abstracta (las listas que la comparten siguen la misma numeración). */
+  abstractOf: Map<string, string>
+  /** numId → número inicial por nivel (con los «startOverride» de la instancia ya aplicados). */
+  starts: Map<string, number[]>
+  /** numId → niveles que la instancia reinicia («startOverride»). */
+  restarts: Map<string, Set<number>>
+  /** Contador por definición abstracta y nivel («abs:nivel») del último número usado. */
+  counters: Map<string, number>
+  /** Instancias que ya han empezado (su reinicio solo cuenta la primera vez). */
+  used: Set<string>
 }
 
 function readNumbering(xml: XNode | undefined): Numbering {
-  const abstract = new Map<string, string[]>()
+  const abstract = new Map<string, { fmts: string[]; starts: number[] }>()
   for (const a of children(xml, 'w:abstractNum')) {
     const id = attr(a, 'w:abstractNumId')
     if (!id) continue
     const fmts: string[] = []
+    const starts: number[] = []
     for (const lvl of children(a, 'w:lvl')) {
       const i = num(attr(lvl, 'w:ilvl')) ?? 0
       fmts[i] = attr(child(lvl, 'w:numFmt'), 'w:val') ?? 'decimal'
+      starts[i] = num(attr(child(lvl, 'w:start'), 'w:val')) ?? 1
     }
-    abstract.set(id, fmts)
+    abstract.set(id, { fmts, starts })
   }
-  const levels = new Map<string, string[]>()
+  const numbering: Numbering = { levels: new Map(), abstractOf: new Map(), starts: new Map(), restarts: new Map(), counters: new Map(), used: new Set() }
   for (const n of children(xml, 'w:num')) {
     const id = attr(n, 'w:numId')
     const abs = attr(child(n, 'w:abstractNumId'), 'w:val')
-    if (id && abs && abstract.has(abs)) levels.set(id, abstract.get(abs)!)
+    if (!id || !abs || !abstract.has(abs)) continue
+    const def = abstract.get(abs)!
+    const starts = [...def.starts]
+    const restarts = new Set<number>()
+    for (const o of children(n, 'w:lvlOverride')) {
+      const i = num(attr(o, 'w:ilvl')) ?? 0
+      const start = num(attr(child(o, 'w:startOverride'), 'w:val'))
+      if (start !== undefined) {
+        starts[i] = start
+        restarts.add(i)
+      }
+    }
+    numbering.levels.set(id, def.fmts)
+    numbering.abstractOf.set(id, abs)
+    numbering.starts.set(id, starts)
+    numbering.restarts.set(id, restarts)
   }
-  return { levels }
+  return numbering
+}
+
+/**
+ * Número con el que empieza una lista que usa `numId` en el nivel `ilvl`, y avanza el contador
+ * `count` elementos. En Word, una lista numerada interrumpida por otros párrafos continúa la
+ * numeración (1, 2, párrafo, 3) salvo que se reinicie.
+ */
+function takeNumbers(numbering: Numbering, numId: string, ilvl: number, count: number): number {
+  const key = `${numbering.abstractOf.get(numId) ?? numId}:${ilvl}`
+  const levelStart = numbering.starts.get(numId)?.[ilvl] ?? 1
+  const restart = !numbering.used.has(`${numId}:${ilvl}`) && !!numbering.restarts.get(numId)?.has(ilvl)
+  numbering.used.add(`${numId}:${ilvl}`)
+  const prev = numbering.counters.get(key)
+  const start = prev === undefined || restart ? levelStart : prev + 1
+  numbering.counters.set(key, start + count - 1)
+  return start
 }
 
 /* ── Contexto de lectura ───────────────────────────────────────────────── */
@@ -446,6 +489,8 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
   const charStyle = attr(path(r, 'w:rPr', 'w:rStyle'), 'w:val')
   const fromCharStyle = charStyle ? resolveStyle(ctx.styles, charStyle).r : {}
   const props = { ...extraRun, ...fromCharStyle, ...readRPr(child(r, 'w:rPr')) }
+  const rPr = child(r, 'w:rPr')
+  if (onOff(child(rPr, 'w:caps')) || onOff(child(rPr, 'w:smallCaps'))) ctx.approximated.add('mayúsculas y versalitas')
   const marks = marksFor(props, base)
   if (state.link) marks.push({ type: 'link', attrs: { href: state.link, target: state.link.startsWith('#') ? null : '_blank' } })
   for (const id of ctx.openComments) marks.push({ type: 'comment', attrs: { id } })
@@ -473,7 +518,8 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
       case 'w:br':
       case 'w:cr':
         if (attr(c, 'w:type') === 'page') out.push({ type: 'pageBreakInline' })
-        else if (attr(c, 'w:type') === 'column') ctx.approximated.add('saltos de columna')
+        // El salto de columna no se representa: se pierde al guardar.
+        else if (attr(c, 'w:type') === 'column') ctx.lost.add('saltos de columna')
         else out.push({ type: 'hardBreak', marks: marks.length ? marks : undefined })
         break
       case 'w:footnoteReference': {
@@ -482,7 +528,8 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
         break
       }
       case 'w:endnoteReference':
-        ctx.approximated.add('notas al final')
+        // Ni la llamada ni el texto de la nota final se muestran ni se guardan.
+        ctx.lost.add('notas al final')
         break
       case 'w:fldChar': {
         const t = attr(c, 'w:fldCharType')
@@ -504,7 +551,11 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
         break
       case 'w:pict':
       case 'w:object':
-        ctx.lost.add('objetos incrustados o imágenes antiguas (VML)')
+        // VML: puede ser un cuadro de texto, una imagen antigua o una forma.
+        if (find(c, 'v:textbox') || find(c, 'w:txbxContent')) ctx.lost.add('cuadros de texto')
+        else if (c.name === 'w:object') ctx.lost.add('objetos incrustados')
+        else if (find(c, 'v:imagedata')) ctx.lost.add('imágenes antiguas (VML)')
+        else ctx.lost.add('formas')
         break
       case 'mc:AlternateContent': {
         const choice = child(c, 'mc:Choice')
@@ -671,6 +722,9 @@ async function readParagraph(ctx: Ctx, p: XNode): Promise<ParaResult> {
   const runFromUnmapped: RunProps = mapped || listParagraph ? {} : styleResolved.r
   if (!mapped && !listParagraph && docStyleId !== ctx.styles.defaultParagraph) ctx.approximated.add('estilos de párrafo personalizados')
 
+  // Formato de párrafo que el editor no tiene: se avisa de que se ve (y se guardará) sin él.
+  const shading = (attr(child(pPr, 'w:shd'), 'w:fill') ?? 'auto').toLowerCase()
+  if (child(pPr, 'w:pBdr') || (shading !== 'auto' && shading !== 'ffffff')) ctx.approximated.add('bordes y sombreado de párrafo')
   const pp: ParaProps = { ...fromUnmapped, ...direct }
   const numId = direct.numId ?? styleResolved.p.numId
   const ilvl = direct.ilvl ?? styleResolved.p.ilvl ?? 0
@@ -802,8 +856,14 @@ interface PendingItem {
 }
 
 /** Convierte una secuencia de párrafos numerados en listas anidadas. */
-function buildList(items: PendingItem[]): PMNode {
-  const root: PMNode = { type: items[0]!.ordered ? 'orderedList' : 'bulletList', content: [] }
+function buildList(items: PendingItem[], numbering?: Numbering): PMNode {
+  const first = items[0]!
+  const root: PMNode = { type: first.ordered ? 'orderedList' : 'bulletList', content: [] }
+  if (first.ordered && numbering) {
+    const count = items.filter((it) => it.ilvl === first.ilvl && it.numId === first.numId).length
+    const start = takeNumbers(numbering, first.numId, first.ilvl, count)
+    if (start !== 1) root.attrs = { start }
+  }
   const stack: { list: PMNode; level: number }[] = [{ list: root, level: items[0]!.ilvl }]
   for (const it of items) {
     while (stack.length > 1 && it.ilvl < stack[stack.length - 1]!.level) stack.pop()
@@ -840,12 +900,12 @@ async function readBlocksInto(ctx: Ctx, nodes: XNode[], trackSections: boolean):
     let group: PendingItem[] = []
     for (const it of pending) {
       if (group.length && group[0]!.numId !== it.numId && it.ilvl === group[0]!.ilvl) {
-        blocks.push(buildList(group))
+        blocks.push(buildList(group, ctx.numbering))
         group = []
       }
       group.push(it)
     }
-    if (group.length) blocks.push(buildList(group))
+    if (group.length) blocks.push(buildList(group, ctx.numbering))
     pending = []
   }
 

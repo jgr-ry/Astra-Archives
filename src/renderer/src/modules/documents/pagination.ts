@@ -18,6 +18,8 @@ import { blocksHtml, twipsToPx } from '@core/documents/render'
  */
 
 export const GAP_PX = 24
+/** Alto y ancho útiles mínimos de una hoja (1 cm). */
+const MIN_CONTENT_PX = 38
 
 interface Break {
   /** Posición del documento antes de la cual empieza la página nueva. */
@@ -32,6 +34,8 @@ interface Break {
   indent: number
   /** Posición del bloque al que hay que quitar el margen superior (empieza página). */
   blockPos: number | null
+  /** Salto entre dos filas de una tabla: número de columnas de la tabla (la fila hueco las ocupa todas). */
+  cols?: number
 }
 
 interface SectionEnd {
@@ -72,8 +76,10 @@ function geometry(page: PageSetup): Geometry {
   const h = portrait ? Math.max(page.width, page.height) : Math.min(page.width, page.height)
   const m = page.margins
   return {
-    contentH: twipsToPx(h - m.top - m.bottom),
-    contentW: twipsToPx(w - m.left - m.right),
+    // Con márgenes mayores que el papel (archivos raros) el alto útil sería 0 o negativo y la
+    // paginación no terminaría nunca (la aplicación se quedaba colgada): mínimo de 1 cm.
+    contentH: Math.max(MIN_CONTENT_PX, twipsToPx(h - m.top - m.bottom)),
+    contentW: Math.max(MIN_CONTENT_PX, twipsToPx(w - m.left - m.right)),
     mt: twipsToPx(m.top),
     mb: twipsToPx(m.bottom),
     ml: twipsToPx(m.left),
@@ -103,13 +109,28 @@ interface Chrome {
 
 function breakWidget(b: Break, g: Geometry, chrome: Chrome) {
   return () => {
-    const el = document.createElement(b.inline ? 'span' : 'div')
-    el.className = b.inline ? 'de-pb de-pb-inline' : 'de-pb'
-    el.contentEditable = 'false'
-    el.setAttribute('aria-hidden', 'true')
     const height = b.fill + g.mb + GAP_PX + g.mt
+    let el: HTMLElement
+    let row: HTMLElement | null = null
+    if (b.cols) {
+      // Salto dentro de una tabla: una fila sin bordes que ocupa todas las columnas hace de hueco.
+      row = document.createElement('tr')
+      row.className = 'de-pb-row'
+      const cell = document.createElement('td')
+      cell.colSpan = b.cols
+      cell.style.height = `${height}px`
+      row.appendChild(cell)
+      el = cell.appendChild(document.createElement('div'))
+      el.className = 'de-pb-row-box'
+    } else {
+      el = document.createElement(b.inline ? 'span' : 'div')
+      el.className = b.inline ? 'de-pb de-pb-inline' : 'de-pb'
+    }
+    const outer = row ?? el
+    outer.contentEditable = 'false'
+    outer.setAttribute('aria-hidden', 'true')
     el.style.height = `${height}px`
-    el.dataset['h'] = String(height)
+    outer.dataset['h'] = String(height)
     const band = document.createElement('span')
     band.className = 'de-pb-gap'
     band.style.top = `${b.fill + g.mb}px`
@@ -134,7 +155,7 @@ function breakWidget(b: Break, g: Geometry, chrome: Chrome) {
     label.textContent = `${b.page}`
     label.style.top = `${b.fill + g.mb + GAP_PX / 2}px`
     el.appendChild(label)
-    return el
+    return outer
   }
 }
 
@@ -192,7 +213,7 @@ function buildDecorations(doc: PMNodeType, result: PaginationResult): Decoration
       decos.push(
         Decoration.widget(b.pos, breakWidget(b, g, chrome), {
           side: -1,
-          key: `b${b.pos}:${Math.round(b.fill)}:${b.page}:${b.inline}:${Math.round(b.indent)}:${chromeKey}`,
+          key: `b${b.pos}:${Math.round(b.fill)}:${b.page}:${b.inline}:${Math.round(b.indent)}:${b.cols ?? 0}:${chromeKey}`,
           ignoreSelection: true,
           marks: []
         })
@@ -260,7 +281,7 @@ function measure(view: EditorView): PaginationResult {
     const contentTop = sRect.top + g.mt * scale
     const contentLeft = sRect.left + g.ml * scale
     // Decoraciones actuales de esta sección (para descontarlas).
-    const widgets = [...sectionEl.querySelectorAll<HTMLElement>('.de-pb')].map((w) => ({
+    const widgets = [...sectionEl.querySelectorAll<HTMLElement>('.de-pb, .de-pb-row')].map((w) => ({
       top: w.getBoundingClientRect().top,
       h: Number(w.dataset['h'] ?? 0)
     }))
@@ -289,6 +310,12 @@ function measure(view: EditorView): PaginationResult {
       breaks.push({ pos, inline, fill: Math.max(0, pageEnd - y), section: index, page, indent, blockPos })
       pageStarts.push(pos)
       pageEnd = y + g.contentH
+    }
+    const addRowBreak = (row: RowBox, cols: number, indent: number) => {
+      page += 1
+      breaks.push({ pos: row.pos, inline: false, fill: Math.max(0, pageEnd - row.top), section: index, page, indent, blockPos: null, cols })
+      pageStarts.push(row.pos)
+      pageEnd = row.top + g.contentH
     }
 
     for (let i = 0; i < items.length; i++) {
@@ -328,7 +355,47 @@ function measure(view: EditorView): PaginationResult {
         }
         continue
       }
-      // Bloques que no se parten (tablas, índice, imágenes en párrafo de una línea…).
+      // Tablas: se parten entre filas, como al imprimir y como en Word.
+      if (it.node.type.name === 'table') {
+        const rows = tableRows(it, flow)
+        const cols = tableColumns(it.node)
+        const allowed = rowBreaks(it.node)
+        let first = 0
+        let moved = false
+        if (it.top >= pageEnd - 0.5 && it.top > pageEnd - g.contentH + 1) {
+          addBreak(it.pos, false, it.top, it.left, it.pos)
+          moved = true
+        }
+        for (let r = 0; r < rows.length; r++) {
+          const row = rows[r]!
+          if (row.bottom <= pageEnd + 0.5) continue
+          // La fila no cabe: salto antes de ella (o antes de la fila más cercana que no esté
+          // dentro de una celda combinada verticalmente).
+          let k = r
+          while (k > first && !allowed[k]) k--
+          if (k > first) {
+            addRowBreak(rows[k]!, cols, it.left)
+            first = k
+            r = k - 1
+            continue
+          }
+          // Ni la primera fila de la tabla cabe en lo que queda de hoja: la tabla empieza en la siguiente.
+          if (first === 0 && !moved && it.top > pageEnd - g.contentH + 1) {
+            addBreak(it.pos, false, it.top, it.left, it.pos)
+            moved = true
+            r = -1
+            continue
+          }
+          // Una fila (o un grupo de celdas combinadas) más alta que una hoja: ocupa las que necesite.
+          while (row.bottom > pageEnd + 0.5) {
+            page += 1
+            pageStarts.push(row.pos)
+            pageEnd += g.contentH
+          }
+        }
+        continue
+      }
+      // Bloques que no se parten (índice, imágenes en párrafo de una línea…).
       if (it.top > pageEnd - g.contentH + 1) addBreak(it.pos, false, it.top, it.left, it.pos)
       // Si aun así no cabe (más alto que una página), ocupa las páginas que necesite.
       while (it.bottom > pageEnd + 0.5) {
@@ -348,6 +415,51 @@ function measure(view: EditorView): PaginationResult {
     page += 1
   })
   return { breaks, ends, pages: Math.max(1, page - 1), pageStarts }
+}
+
+interface RowBox {
+  pos: number
+  top: number
+  bottom: number
+}
+
+/** Filas de una tabla (sin las filas hueco de la paginación) en coordenadas de flujo. */
+function tableRows(it: Item, flow: (y: number) => number): RowBox[] {
+  const trs = [...it.el.querySelectorAll<HTMLElement>('tr')].filter((tr) => !tr.classList.contains('de-pb-row') && tr.closest('table') === it.el.querySelector('table'))
+  const out: RowBox[] = []
+  let pos = it.pos + 1
+  it.node.forEach((row, _offset, i) => {
+    const el = trs[i]
+    if (el) {
+      const r = el.getBoundingClientRect()
+      out.push({ pos, top: flow(r.top), bottom: flow(r.bottom) })
+    }
+    pos += row.nodeSize
+  })
+  return out
+}
+
+/** Número de columnas de una tabla (la primera fila, contando las celdas combinadas). */
+function tableColumns(table: PMNodeType): number {
+  let n = 0
+  table.firstChild?.forEach((cell) => (n += Number(cell.attrs['colspan'] ?? 1) || 1))
+  return Math.max(1, n)
+}
+
+/**
+ * Filas antes de las que se puede partir la tabla: no se parte por dentro de una celda combinada
+ * verticalmente (la fila hueco rompería la combinación).
+ */
+export function rowBreaks(table: PMNodeType): boolean[] {
+  const allowed: boolean[] = []
+  let coveredUntil = 0
+  table.forEach((row, _o, r) => {
+    allowed[r] = r > 0 && r >= coveredUntil
+    row.forEach((cell) => {
+      coveredUntil = Math.max(coveredUntil, r + (Number(cell.attrs['rowspan'] ?? 1) || 1))
+    })
+  })
+  return allowed
 }
 
 interface Line {
