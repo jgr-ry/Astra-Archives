@@ -77,6 +77,8 @@ export function trackTransaction(tr: Transaction, state: EditorState, author: st
   const now = new Date().toISOString()
   const out = state.tr
   let cursor: number | null = null
+  /** Todos los pasos se han aplicado tal cual: vale la selección de la transacción original. */
+  let asIs = true
   const oldSel = state.selection
 
   ;(tr.steps as ReplaceStep[]).forEach((raw, index) => {
@@ -101,6 +103,7 @@ export function trackTransaction(tr: Transaction, state: EditorState, author: st
       cursor = out.mapping.map(rt, 1)
       return
     }
+    asIs = false
 
     // 1) Borrado: marcar como eliminado (salvo lo insertado por el mismo autor, que se borra).
     //    Los límites de párrafo se conservan: el texto eliminado sigue en su sitio.
@@ -140,7 +143,10 @@ export function trackTransaction(tr: Transaction, state: EditorState, author: st
       cursor = backspace ? out.mapping.map(rf, -1) : out.mapping.map(rt, 1)
     }
   })
-  if (cursor !== null) {
+  if (asIs && out.doc.eq(tr.doc)) {
+    // La selección que dejó la orden (o el navegador, si unió los párrafos él) sigue valiendo.
+    out.setSelection(tr.selection.map(out.doc, new Mapping()))
+  } else if (cursor !== null) {
     const pos = Math.max(0, Math.min(cursor, out.doc.content.size))
     try {
       out.setSelection(TextSelection.near(out.doc.resolve(pos)))
