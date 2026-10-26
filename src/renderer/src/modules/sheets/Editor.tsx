@@ -374,6 +374,7 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
    * columna de ancho estándar, la columna se ensancha (en vez de mostrar «########»).
    */
   const widened = useRef(new Map<number, Set<number>>())
+  const measure = useRef<CanvasRenderingContext2D | null>(null)
   const widenToFit = (tx: Parameters<Parameters<Book['edit']>[1]>[0], r: number, c: number) => {
     const target = tx.sheet(sid)
     // Solo columnas de ancho estándar o que ya se ensancharon así (no las que ajustó el usuario).
@@ -391,7 +392,8 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     if (typeof v !== 'number') return
     const shown = formatValue(v, fmt)
     if (shown.fillAt !== undefined) return
-    const ctx = document.createElement('canvas').getContext('2d')
+    measure.current ??= document.createElement('canvas').getContext('2d')
+    const ctx = measure.current
     if (!ctx) return
     const st = cell.s
     ctx.font = `${st?.font?.i ? 'italic ' : ''}${st?.font?.b ? '700 ' : ''}${((st?.font?.size ?? 11) * 4) / 3}px ${FONT_STACK(st?.font?.name)}`
@@ -708,11 +710,13 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
           else if (key === 'r' && last.c1 > 0) run('Rellenar a la derecha', (tx) => ops.paste(tx, sid, { r: last.r1, c: last.c1 }, ops.copyClip(wb, sid, { ...last, c1: last.c1 - 1, c2: last.c1 - 1 }), 'all', last))
           return true
         }
+        // Fecha con «;» y hora con «:» (Ctrl ; y Ctrl Mayús ; en un teclado inglés; Ctrl Mayús , y
+        // Ctrl Mayús . en uno español). Ctrl , es el atajo de Ajustes de la aplicación: no se toca.
         case ';':
-        case ',': {
+        case ':': {
           e.preventDefault()
           const now = new Date()
-          const text = e.shiftKey ? `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}` : `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`
+          const text = key === ':' ? `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}` : `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`
           startEdit('enter', text)
           return true
         }
@@ -802,7 +806,12 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     }
     if (!rows && text) rows = ops.parseClipboardText(text)
     if (!rows) return
-    const out = run('Pegar', (tx) => ops.pasteText(tx, sid, at, rows!))
+    const out = run('Pegar', (tx) => {
+      const rect = ops.pasteText(tx, sid, at, rows!)
+      // Fechas o importes pegados que no caben: la columna se ensancha, como al escribirlos.
+      for (let r = rect.r1; r <= Math.min(rect.r2, rect.r1 + 500); r++) for (let c = rect.c1; c <= Math.min(rect.c2, rect.c1 + 100); c++) widenToFit(tx, r, c)
+      return rect
+    })
     if (out) setSel({ active: at, ranges: [out] })
   }
 
