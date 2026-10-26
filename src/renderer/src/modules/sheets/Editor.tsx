@@ -954,7 +954,15 @@ function SheetEditor({ tab, setDirty, register, services, book, dialect }: Edito
     const items: MenuItem[] = [
       { label: 'Cortar', hint: 'Ctrl X', run: () => document.execCommand('cut') },
       { label: 'Copiar', hint: 'Ctrl C', run: () => document.execCommand('copy') },
-      { label: 'Pegar', hint: 'Ctrl V', run: () => services.toast('info', 'Usa Ctrl V para pegar', 'Por seguridad, la aplicación solo lee el portapapeles cuando pulsas Ctrl V.') },
+      {
+        label: 'Pegar',
+        hint: 'Ctrl V',
+        // Un pegado normal en la hoja (como Ctrl V): la interfaz nunca lee el portapapeles por su cuenta.
+        run: () => {
+          grid.current?.focus()
+          window.setTimeout(() => services.paste(), 30)
+        }
+      },
       {
         label: 'Pegado especial',
         disabled: !clip,

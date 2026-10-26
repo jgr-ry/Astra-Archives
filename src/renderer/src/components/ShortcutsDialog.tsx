@@ -58,7 +58,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ['Ctrl espacio / Mayús espacio', 'Seleccionar columnas / filas'],
       ['Ctrl + / Ctrl −', 'Insertar / eliminar filas, columnas o celdas'],
       ['Ctrl D / Ctrl R', 'Rellenar hacia abajo / a la derecha'],
-      ['Ctrl ; / Ctrl Mayús ;', 'Fecha / hora actual'],
+      ['Ctrl Mayús , / Ctrl Mayús .', 'Fecha / hora actual (en teclado inglés: Ctrl ; / Ctrl Mayús ;)'],
       ['Alt =', 'Autosuma'],
       ['F4', 'Alternar referencias absolutas ($) al escribir una fórmula'],
       ['Ctrl 1', 'Formato de celdas'],

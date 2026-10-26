@@ -205,6 +205,23 @@ describe('Hojas de cálculo: herramientas y rendimiento', () => {
     await until('la fila 3 crece', async () => (await editorTop('F4')) > before + 15)
   })
 
+  it('«Pegar» del menú contextual pega el portapapeles como Ctrl V', async () => {
+    await app.evaluate(({ clipboard }) => clipboard.writeText('Pegado\t42'))
+    const box = (await view(page).locator('.sg').boundingBox())!
+    await page.mouse.click(box.x + 60, box.y + 22 + 19 * 20 + 10, { button: 'right' })
+    // El clic derecho elige la celda pulsada: se pega allí (la fila exacta depende de los altos).
+    const target = await nameBox().inputValue()
+    const row = Number(target.replace(/^[A-Z]+/, ''))
+    expect(target).toMatch(/^A\d+$/)
+    await page.getByRole('menuitem', { name: 'Pegar' }).click()
+    await until(`pegado en ${target}`, async () => {
+      await go(target)
+      return (await bar().inputValue()) === 'Pegado'
+    })
+    await go(`B${row}`)
+    expect(await bar().inputValue()).toBe('42')
+  })
+
   it('un libro grande se abre y se recorre sin bloquear la interfaz', async () => {
     const big = path.join(session.docs, 'Grande.xlsx')
     const wb = newWorkbook()
