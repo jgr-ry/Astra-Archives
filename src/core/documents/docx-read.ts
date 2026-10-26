@@ -489,6 +489,8 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
   const charStyle = attr(path(r, 'w:rPr', 'w:rStyle'), 'w:val')
   const fromCharStyle = charStyle ? resolveStyle(ctx.styles, charStyle).r : {}
   const props = { ...extraRun, ...fromCharStyle, ...readRPr(child(r, 'w:rPr')) }
+  const rPr = child(r, 'w:rPr')
+  if (onOff(child(rPr, 'w:caps')) || onOff(child(rPr, 'w:smallCaps'))) ctx.approximated.add('mayúsculas y versalitas')
   const marks = marksFor(props, base)
   if (state.link) marks.push({ type: 'link', attrs: { href: state.link, target: state.link.startsWith('#') ? null : '_blank' } })
   for (const id of ctx.openComments) marks.push({ type: 'comment', attrs: { id } })
@@ -516,7 +518,8 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
       case 'w:br':
       case 'w:cr':
         if (attr(c, 'w:type') === 'page') out.push({ type: 'pageBreakInline' })
-        else if (attr(c, 'w:type') === 'column') ctx.approximated.add('saltos de columna')
+        // El salto de columna no se representa: se pierde al guardar.
+        else if (attr(c, 'w:type') === 'column') ctx.lost.add('saltos de columna')
         else out.push({ type: 'hardBreak', marks: marks.length ? marks : undefined })
         break
       case 'w:footnoteReference': {
@@ -525,7 +528,8 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
         break
       }
       case 'w:endnoteReference':
-        ctx.approximated.add('notas al final')
+        // Ni la llamada ni el texto de la nota final se muestran ni se guardan.
+        ctx.lost.add('notas al final')
         break
       case 'w:fldChar': {
         const t = attr(c, 'w:fldCharType')
@@ -547,7 +551,11 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
         break
       case 'w:pict':
       case 'w:object':
-        ctx.lost.add('objetos incrustados o imágenes antiguas (VML)')
+        // VML: puede ser un cuadro de texto, una imagen antigua o una forma.
+        if (find(c, 'v:textbox') || find(c, 'w:txbxContent')) ctx.lost.add('cuadros de texto')
+        else if (c.name === 'w:object') ctx.lost.add('objetos incrustados')
+        else if (find(c, 'v:imagedata')) ctx.lost.add('imágenes antiguas (VML)')
+        else ctx.lost.add('formas')
         break
       case 'mc:AlternateContent': {
         const choice = child(c, 'mc:Choice')
@@ -714,6 +722,9 @@ async function readParagraph(ctx: Ctx, p: XNode): Promise<ParaResult> {
   const runFromUnmapped: RunProps = mapped || listParagraph ? {} : styleResolved.r
   if (!mapped && !listParagraph && docStyleId !== ctx.styles.defaultParagraph) ctx.approximated.add('estilos de párrafo personalizados')
 
+  // Formato de párrafo que el editor no tiene: se avisa de que se ve (y se guardará) sin él.
+  const shading = (attr(child(pPr, 'w:shd'), 'w:fill') ?? 'auto').toLowerCase()
+  if (child(pPr, 'w:pBdr') || (shading !== 'auto' && shading !== 'ffffff')) ctx.approximated.add('bordes y sombreado de párrafo')
   const pp: ParaProps = { ...fromUnmapped, ...direct }
   const numId = direct.numId ?? styleResolved.p.numId
   const ilvl = direct.ilvl ?? styleResolved.p.ilvl ?? 0

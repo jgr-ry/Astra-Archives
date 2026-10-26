@@ -104,3 +104,32 @@ describe('listas numeradas interrumpidas (antes volvían a empezar en 1 al abrir
     expect(starts(back.doc)).toEqual([1, 3, 7, 1])
   })
 })
+
+describe('aviso de contenido no admitido (antes decía «aproximado» de cosas que se pierden)', () => {
+  it('notas al final, saltos de columna y cuadros de texto se avisan como perdidos; bordes y versalitas, como aproximados', async () => {
+    const word = new D.Document({
+      sections: [
+        {
+          children: [
+            new D.Paragraph({ children: [new D.TextRun('nota final'), new D.EndnoteReferenceRun(1)] }),
+            new D.Paragraph({ children: [new D.TextRun('antes'), new D.ColumnBreak(), new D.TextRun('después')] }),
+            new D.Textbox({ alignment: 'center', children: [new D.Paragraph('dentro de la caja')], style: { width: '200pt', height: 'auto' } }),
+            new D.Paragraph({ text: 'con borde', border: { bottom: { style: D.BorderStyle.SINGLE, size: 6, color: '000000' } } }),
+            new D.Paragraph({ children: [new D.TextRun({ text: 'versalitas', smallCaps: true })] })
+          ]
+        }
+      ],
+      endnotes: { 1: { children: [new D.Paragraph('texto de la nota final')] } }
+    })
+    const r = await readDocx(new Uint8Array(await D.Packer.toArrayBuffer(word)))
+    expect(r.lost).toEqual(expect.arrayContaining(['notas al final', 'saltos de columna', 'cuadros de texto']))
+    expect(r.approximated).toEqual(expect.arrayContaining(['bordes y sombreado de párrafo', 'mayúsculas y versalitas']))
+    expect(r.approximated).not.toContain('notas al final')
+  })
+
+  it('un documento guardado por Astra no avisa de nada', async () => {
+    const r = await readDocx(await writeDocx(doc(para('Hola', [{ type: 'bold' }]), para('Cita', [], { styleId: 'Quote', textAlign: 'left' }))))
+    expect(r.lost).toEqual([])
+    expect(r.approximated).toEqual([])
+  })
+})

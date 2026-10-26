@@ -527,7 +527,7 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
                 <strong>se perderán si guardas encima del archivo</strong>. Usa «Guardar como» (Ctrl Mayús S) para conservar el original.
               </p>
             )}
-            {initial.approximated.length > 0 && <p>Se muestran de forma aproximada: {initial.approximated.join(', ')}.</p>}
+            {initial.approximated.length > 0 && <p>Se muestran de forma aproximada (y así se guardarán): {initial.approximated.join(', ')}.</p>}
           </div>
           <button className="icon-btn" aria-label="Cerrar aviso" onClick={() => setNotice(false)}>
             <X size={15} />
