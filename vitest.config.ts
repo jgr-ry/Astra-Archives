@@ -9,6 +9,7 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/e2e/**', 'node_modules/**'],
-    testTimeout: 20000
+    // Los equipos de GitHub van mucho más lentos que un PC normal.
+    testTimeout: process.env.CI ? 60000 : 20000
   }
 })

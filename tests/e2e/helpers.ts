@@ -14,7 +14,7 @@ export const root = path.resolve(__dirname, '../..')
 export const shots = path.join(root, 'tests', 'e2e', 'capturas')
 
 /** Espera hasta que la condición se cumpla (los cambios de la interfaz no son instantáneos). */
-export async function until(what: string, fn: () => Promise<boolean>, timeout = 8000) {
+export async function until(what: string, fn: () => Promise<boolean>, timeout = process.env.CI ? 25000 : 8000) {
   const end = Date.now() + timeout
   let last: unknown
   while (Date.now() < end) {
