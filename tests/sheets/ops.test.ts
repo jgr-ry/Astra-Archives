@@ -222,7 +222,7 @@ describe('CSV', () => {
     expect(getCell(wb.sheets[0]!, 1, 1)?.v).toBe(12.5)
     expect(getCell(wb.sheets[0]!, 2, 0)?.v).toBe('Pérez; Juan')
     expect(getCell(wb.sheets[0]!, 2, 1)?.v).toBe(1000)
-    expect(new TextDecoder().decode(writeCsv(wb, 0, dialect))).toBe('Nombre;Importe\r\nAna;12,5\r\n"Pérez; Juan";1000\r\n')
+    expect(new TextDecoder().decode(writeCsv(wb, 0, dialect))).toBe('Nombre;Importe\r\nAna;12,5\r\n"Pérez; Juan";1.000\r\n')
   })
 
   it('detecta «,» con punto decimal', () => {

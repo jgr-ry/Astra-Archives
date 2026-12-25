@@ -45,6 +45,8 @@ export interface Cell {
   link?: string
   /** Nota o comentario. */
   note?: string
+  /** Cómo estaba escrita en el CSV: mientras no cambien su valor ni su formato, se guarda igual. */
+  csv?: { text: string; v: Scalar; fmt?: string }
 }
 
 export type CfRule =

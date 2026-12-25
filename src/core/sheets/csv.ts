@@ -3,7 +3,7 @@
  * estilo que tenía el archivo (para no cambiar comas por puntos al guardar).
  */
 import { formatValue, isDateFormat, parseInput } from './format'
-import { newWorkbook, setCellRaw, type Workbook } from './model'
+import { newWorkbook, setCellRaw, type Cell, type Workbook } from './model'
 import { isError, ERROR_ES, type Scalar } from './values'
 
 export interface CsvDialect {
@@ -13,6 +13,8 @@ export interface CsvDialect {
   /** El archivo empezaba con BOM UTF-8. */
   bom: boolean
   eol: '\r\n' | '\n'
+  /** El archivo estaba en la codificación de Europa occidental (Excel en Windows), no en UTF-8. */
+  ansi?: boolean
 }
 
 function splitRecords(text: string, sep: string): string[][] {
@@ -78,18 +80,32 @@ export function detectDialect(text: string): CsvDialect {
   return { sep: best, decimal, bom: text.charCodeAt(0) === 0xfeff, eol: /\r\n/.test(sample) ? '\r\n' : '\n' }
 }
 
-function decodeText(bytes: Uint8Array): string {
+function decodeText(bytes: Uint8Array): { text: string; ansi: boolean } {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), ansi: false }
   } catch {
     // Archivos guardados por Excel en Windows con la codificación de Europa occidental.
-    return new TextDecoder('windows-1252').decode(bytes)
+    return { text: new TextDecoder('windows-1252').decode(bytes), ansi: true }
   }
 }
 
+/** Texto en Windows-1252, o null si tiene algo que no cabe en esa codificación. */
+function encodeAnsi(text: string): Uint8Array | null {
+  const table = new Map([...new TextDecoder('windows-1252').decode(Uint8Array.from({ length: 256 }, (_, i) => i))].map((ch, i) => [ch, i]))
+  const out = new Uint8Array(text.length)
+  for (let i = 0; i < text.length; i++) {
+    const b = table.get(text[i]!)
+    if (b === undefined) return null
+    out[i] = b
+  }
+  return out
+}
+
 export function readCsv(bytes: Uint8Array, sheetName = 'Hoja1'): { wb: Workbook; dialect: CsvDialect } {
-  let text = decodeText(bytes)
+  const decoded = decodeText(bytes)
+  let text = decoded.text
   const dialect = detectDialect(text)
+  if (decoded.ansi) dialect.ansi = true
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
   const wb = newWorkbook()
   const sh = wb.sheets[0]!
@@ -104,7 +120,10 @@ export function readCsv(bytes: Uint8Array, sheetName = 'Hoja1'): { wb: Workbook;
       // …también con comas de miles («1,234.50» de un CSV en inglés).
       else if (dialect.decimal === '.' && /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw.trim())) input = raw.trim().replace(/,/g, '').replace('.', ',')
       const parsed = raw.startsWith('=') ? { value: raw } : parseInput(input)
-      setCellRaw(sh, r, c, parsed.numFmt ? { v: parsed.value, s: { fmt: parsed.numFmt } } : { v: parsed.value })
+      const cell: Cell = parsed.numFmt ? { v: parsed.value, s: { fmt: parsed.numFmt } } : { v: parsed.value }
+      // «08001», «10-12» o «1,50» no se escribirían igual a partir de su valor.
+      if (parsed.value !== raw) cell.csv = { text: raw, v: parsed.value, fmt: parsed.numFmt }
+      setCellRaw(sh, r, c, cell)
     })
   })
   return { wb, dialect }
@@ -145,11 +164,14 @@ export function writeCsv(wb: Workbook, sheetIndex: number, dialect: CsvDialect):
     const fields: string[] = []
     for (let c = 0; c <= maxC; c++) {
       const cell = row?.get(c)
-      const t = cellText(cell?.v ?? null, dialect.decimal, cell?.s?.fmt)
+      const was = cell?.f === undefined ? cell?.csv : undefined
+      const t = was && was.v === cell!.v && was.fmt === cell!.s?.fmt ? was.text : cellText(cell?.v ?? null, dialect.decimal, cell?.s?.fmt)
       fields.push(/["\r\n]/.test(t) || t.includes(dialect.sep) ? `"${t.replace(/"/g, '""')}"` : t)
     }
     lines.push(fields.join(dialect.sep))
   }
   const body = lines.join(dialect.eol) + (lines.length ? dialect.eol : '')
-  return new TextEncoder().encode((dialect.bom ? '﻿' : '') + body)
+  const ansi = dialect.ansi ? encodeAnsi(body) : null
+  if (ansi) return ansi
+  return new TextEncoder().encode((dialect.bom || dialect.ansi ? '﻿' : '') + body)
 }

@@ -208,12 +208,41 @@ describe('CSV', () => {
   }
   it('las fechas, horas y porcentajes se guardan como se ven, no como su número de serie', () => {
     const { text } = roundTrip('Fecha;Hora;Parte;Importe\r\n01/02/2026;8:30;15%;1.234,50\r\n15/02/2026;17:05;12,5%;-3,5\r\n')
-    expect(text).toBe('Fecha;Hora;Parte;Importe\r\n01/02/2026;8:30;15%;1234,5\r\n15/02/2026;17:05;12,5%;-3,5\r\n')
+    expect(text).toBe('Fecha;Hora;Parte;Importe\r\n01/02/2026;8:30;15%;1.234,50\r\n15/02/2026;17:05;12,5%;-3,5\r\n')
   })
   it('un resultado con error binario se guarda con 15 cifras', () => {
     const { wb, dialect } = readCsv(new TextEncoder().encode('a;b\r\n1;2\r\n'))
     setCellRaw(wb.sheets[0]!, 1, 1, { v: 0.1 + 0.2 })
     expect(new TextDecoder().decode(writeCsv(wb, 0, dialect))).toBe('a;b\r\n1;0,3\r\n')
+  })
+  it('lo que no se ha tocado se guarda tal y como estaba', () => {
+    const es = 'CP;Teléfono;Talla;Cuenta;Alta;Ref;Total\r\n08001;034666111222;10-12;12345678901234567890;2026-12-25;1E5;1,50\r\n'
+    expect(roundTrip(es).text).toBe(es)
+    const en = "zip,active,code,when\n00501,TRUE,'x,1/2/2026\n"
+    expect(roundTrip(en).text).toBe(en)
+    // La marca UTF-8 del principio, que Excel necesita para leer bien las tildes.
+    const { wb, dialect } = readCsv(new TextEncoder().encode('\ufeffaño;b\r\n1;2\r\n'))
+    expect([...writeCsv(wb, 0, dialect).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+  })
+  it('al cambiar una celda solo cambia esa', () => {
+    const { wb, dialect } = readCsv(new TextEncoder().encode('CP;Total\r\n08001;1,50\r\n08002;2,50\r\n'))
+    const cell = getCell(wb.sheets[0]!, 1, 1)!
+    setCellRaw(wb.sheets[0]!, 1, 1, { ...cell, v: 3 })
+    expect(new TextDecoder().decode(writeCsv(wb, 0, dialect))).toBe('CP;Total\r\n08001;3\r\n08002;2,50\r\n')
+    // Con otro formato, la fecha se guarda como se ve.
+    const d = readCsv(new TextEncoder().encode('a;b\r\n1;2026-12-25\r\n'))
+    const date = getCell(d.wb.sheets[0]!, 1, 1)!
+    setCellRaw(d.wb.sheets[0]!, 1, 1, { ...date, s: { fmt: 'dd/mm/yy' } })
+    expect(new TextDecoder().decode(writeCsv(d.wb, 0, d.dialect))).toBe('a;b\r\n1;25/12/26\r\n')
+  })
+  it('un CSV de Excel en Windows-1252 se guarda con la misma codificación', () => {
+    const bytes = new Uint8Array([...'Ciudad;Precio\r\nLogro\xf1o;5 \x80\r\n'].map((c) => c.charCodeAt(0)))
+    const { wb, dialect } = readCsv(bytes)
+    expect(getCell(wb.sheets[0]!, 1, 0)?.v).toBe('Logroño')
+    expect([...writeCsv(wb, 0, dialect)]).toEqual([...bytes])
+    // Algo que no cabe en esa codificación: UTF-8 con marca, para que Excel lo lea bien.
+    setCellRaw(wb.sheets[0]!, 1, 0, { v: 'Ōsaka' })
+    expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(writeCsv(wb, 0, dialect))).toBe('\ufeffCiudad;Precio\r\nŌsaka;5 €\r\n')
   })
   it('un CSV en inglés con comas de miles lee números, no textos', () => {
     const { wb } = roundTrip('Item,Amount\nA,"1,234.50"\nB,"-12,000"\n')
