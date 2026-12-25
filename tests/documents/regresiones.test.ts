@@ -151,3 +151,11 @@ describe('texto que no se sabe leer', () => {
     }
   })
 })
+
+describe('fuentes del archivo al imprimir', () => {
+  it('un nombre de fuente no puede cerrar la hoja de estilos ni meter HTML', () => {
+    const d = doc(para('a'))
+    ;(d.attrs as unknown as ReturnType<typeof defaultDocAttrs>).styles.Normal.font = 'x</style><img src="data:,">'
+    expect(printableHtml(d)).not.toContain('<img')
+  })
+})

@@ -95,7 +95,7 @@ ${Array.from({ length: 9 }, (_, l) => `.sl p.sp[data-l="${l}"]:not([data-b="numb
 @keyframes sl-fly-bottom{from{translate:0 120vh}to{translate:0 0}}
 `
 
-const fontStack = (f: string) => `'${f.replace(/'/g, '')}', 'Segoe UI', Arial, sans-serif`
+const fontStack = (f: string) => `'${f.replace(/['"<>\\]/g, '')}', 'Segoe UI', Arial, sans-serif`
 
 /** Estilo CSS de un run (o de los valores por defecto del cuadro). */
 export function runCss(r: Omit<Run, 'text'>, theme: Theme, role: 'heading' | 'body' = 'body'): string {

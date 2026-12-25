@@ -23,6 +23,14 @@ const shape = (over: Partial<ShapeElement> = {}): ShapeElement => ({
 })
 
 describe('Renderizador de diapositivas', () => {
+  it('una fuente o un color del archivo no puede meter HTML', () => {
+    const bad = `x"><img src="data:,">`
+    const el = shape({ fill: { type: 'solid', color: bad }, text: textBody([{ runs: [{ text: 'a', font: bad, color: bad }] }]) })
+    const evil = { ...theme, fonts: { heading: bad, body: bad } }
+    const table = { id: 't', kind: 'table', x: 0, y: 0, w: 10, h: 10, rot: 0, cols: [10], rows: [{ h: 10, cells: [{ paragraphs: [], fill: { type: 'solid', color: bad } }] }] } as never
+    for (const html of [elementHtml(el, evil, opts()), elementHtml(table, evil, opts())]) expect(html).not.toContain('<img')
+  })
+
   it('pinta formas con colores del tema, giro y texto con formato escapado', () => {
     const el = shape({ rot: 30, text: textBody([{ runs: [{ text: '<b>Hola</b> & ', bold: true }, { text: 'adiós', color: 'E5484D', size: 24 }], align: 'center' }]) })
     const html = elementHtml(el, theme, opts())

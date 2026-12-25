@@ -9,7 +9,7 @@ export const twipsToPt = (tw: number) => tw / 20
 export const twipsToPx = (tw: number) => (tw / 1440) * 96
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const cssFont = (f: string | undefined) => (f ? `"${f.replace(/"/g, '')}", "Segoe UI", sans-serif` : undefined)
+const cssFont = (f: string | undefined) => (f ? `"${f.replace(/["<>\\]/g, '')}", "Segoe UI", sans-serif` : undefined)
 
 function lineHeightCss(lh: string | undefined | null): string | undefined {
   if (!lh) return undefined

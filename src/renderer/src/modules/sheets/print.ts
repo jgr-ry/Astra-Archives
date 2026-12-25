@@ -141,7 +141,7 @@ function sheetHtml(book: Book, sh: Sheet, index: number, fmt: SheetFormatter): {
       let text = esc(f.text)
       if (cf?.bar && typeof v === 'number') text = `<span class="bar" style="width:${Math.round(cf.bar.ratio * 100)}%;background:${cf.bar.color}"></span>${text}`
       const span = m ? ` colspan="${cols.filter((x) => x >= m.c1 && x <= m.c2).length}" rowspan="${rows.filter((x) => x >= m.r1 && x <= m.r2).length}"` : ''
-      cells.push(`<td${span}${css.length ? ` style="${css.join(';')}"` : ''}>${text}</td>`)
+      cells.push(`<td${span}${css.length ? ` style="${esc(css.join(';'))}"` : ''}>${text}</td>`)
     }
     return `<tr style="height:${height(r)}px">${cells.join('')}</tr>`
   }

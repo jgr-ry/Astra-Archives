@@ -800,8 +800,8 @@ class Reader {
     for (const key of Object.keys(colors) as (keyof ThemePalette)[]) {
       const n = colorChild(child(scheme, key))
       if (!n) continue
-      if (local(n.name) === 'srgbClr') colors[key] = (attr(n, 'val') ?? '000000').toUpperCase()
-      else if (local(n.name) === 'sysClr') colors[key] = (attr(n, 'lastClr') ?? '000000').toUpperCase()
+      const hex = local(n.name) === 'srgbClr' ? attr(n, 'val') : local(n.name) === 'sysClr' ? attr(n, 'lastClr') : colors[key]
+      colors[key] = hex && /^[0-9a-f]{6}$/i.test(hex) ? hex.toUpperCase() : '000000'
     }
     const fonts = child(els, 'fontScheme')
     const heading = attr(child(fonts, 'majorFont/latin'), 'typeface') || this.theme.fonts.heading

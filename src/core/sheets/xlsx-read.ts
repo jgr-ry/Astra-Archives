@@ -390,7 +390,7 @@ function readChartXml(root: XNode, lost: Set<string>): Omit<Chart, 'id' | 'ancho
     const color = at(deep(kid(s, 'spPr'), 'srgbClr'), 'val')
     const cat = type === 'scatter' ? seriesRef(kid(s, 'xVal')) : seriesRef(kid(s, 'cat'))
     const val = type === 'scatter' ? seriesRef(kid(s, 'yVal')) : seriesRef(kid(s, 'val'))
-    return { name: literal, nameRef, cat, val: val ?? '', color: color ? `#${color.toLowerCase()}` : undefined }
+    return { name: literal, nameRef, cat, val: val ?? '', color: color && /^[0-9a-f]{6}$/i.test(color) ? `#${color.toLowerCase()}` : undefined }
   })
   if (!series.length || series.some((s) => !s.val)) return null
   const legendPos = at(kid(kid(chart, 'legend'), 'legendPos'), 'val')
