@@ -133,3 +133,21 @@ describe('aviso de contenido no admitido (antes decía «aproximado» de cosas q
     expect(r.approximated).toEqual([])
   })
 })
+
+describe('texto que no se sabe leer', () => {
+  it('avisa en lugar de desaparecer sin más', async () => {
+    const zip = await JSZip.loadAsync(await writeDocx(doc(para('Hola'))))
+    const run = '<w:r><w:t>oculto</w:t></w:r>'
+    for (const xml of [
+      `<w:p><w:r><w:ruby><w:rt>${run}</w:rt><w:rubyBase>${run}</w:rubyBase></w:ruby></w:r></w:p>`,
+      `<w:p><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Fallback>${run}</mc:Fallback></mc:AlternateContent></w:p>`
+    ]) {
+      const main = await documentXml(await zip.generateAsync({ type: 'uint8array' }))
+      const copy = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }))
+      copy.file('word/document.xml', main.replace('<w:p>', `${xml}<w:p>`))
+      const r = await readDocx(await copy.generateAsync({ type: 'uint8array' }))
+      expect(JSON.stringify(r.doc)).not.toContain('oculto')
+      expect(r.lost).toEqual(['texto dentro de elementos no admitidos'])
+    }
+  })
+})

@@ -565,9 +565,15 @@ async function readRun(ctx: Ctx, r: XNode, state: InlineState, base: StyleDef, o
         break
       }
       default:
+        noteUnread(ctx, c)
         break
     }
   }
+}
+
+/** Un elemento que no se sabe leer: si llevaba texto, se avisa de que falta. */
+function noteUnread(ctx: Ctx, n: XNode) {
+  if (find(n, 'w:t')) ctx.lost.add('texto dentro de elementos no admitidos')
 }
 
 /** Interpreta la instrucción de un campo complejo cuando empieza su resultado. */
@@ -687,6 +693,7 @@ async function readInline(ctx: Ctx, nodes: XNode[], state: InlineState, base: St
         pushText(out, innerText(n), [])
         break
       default:
+        noteUnread(ctx, n)
         break
     }
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Book } from '../../src/core/sheets/book'
+import JSZip from 'jszip'
 import ExcelJS from 'exceljs'
 import { editText, formatValue } from '../../src/core/sheets/format'
 import { readXlsx } from '../../src/core/sheets/xlsx-read'
@@ -198,6 +199,43 @@ describe('una fórmula recién escrita toma el formato que le daría Excel', () 
     t.book.edit('Formato', (tx) => ops.styleRange(tx, t.sid, [{ r1: 0, c1: 1, r2: 0, c2: 1 }], { fmt: '0.00' }))
     t.put('B1', '=A1+1')
     expect(fmt(t, 'B1')).toBe('0.00')
+  })
+})
+
+describe('avisos al abrir un XLSX', () => {
+  it('dice lo que se perdería al guardar: protección, agrupaciones, pie, texto con varios formatos…', async () => {
+    const ex = new ExcelJS.Workbook()
+    const ws = ex.addWorksheet('A', { headerFooter: { oddFooter: 'Página &P' } })
+    ws.getCell('A1').value = { richText: [{ text: 'a', font: { bold: true } }, { text: 'b' }] }
+    ws.getCell('B1').value = 12
+    ws.getRow(2).outlineLevel = 1
+    ws.getCell('A2').value = 1
+    ws.getRow(3).addPageBreak()
+    ws.pageSetup.printTitlesColumn = 'A:A'
+    await ws.protect('clave', {})
+    const wb = await readXlsx(new Uint8Array(await ex.xlsx.writeBuffer()))
+    expect(wb.unsupported.sort()).toEqual([
+      'agrupaciones de filas o columnas',
+      'columnas que se repiten al imprimir',
+      'encabezados y pies de página',
+      'protección de hojas o del libro',
+      'saltos de página manuales',
+      'texto con varios formatos en una misma celda'
+    ])
+  })
+  it('un filtro puesto con criterios avisa; sin criterios, no', async () => {
+    const ex = new ExcelJS.Workbook()
+    const ws = ex.addWorksheet('A')
+    ws.addRow(['x'])
+    ws.addRow([1])
+    ws.autoFilter = 'A1:A2'
+    const plain = new Uint8Array(await ex.xlsx.writeBuffer())
+    expect((await readXlsx(plain)).unsupported).toEqual([])
+    const zip = await JSZip.loadAsync(plain)
+    const f = 'xl/worksheets/sheet1.xml'
+    const xml = await zip.file(f)!.async('string')
+    zip.file(f, xml.replace(/<autoFilter ref="A1:A2"\/>/, '<autoFilter ref="A1:A2"><filterColumn colId="0"><filters><filter val="1"/></filters></filterColumn></autoFilter>'))
+    expect((await readXlsx(await zip.generateAsync({ type: 'uint8array' }))).unsupported).toEqual(['criterios de los filtros (las filas ocultas siguen ocultas)'])
   })
 })
 

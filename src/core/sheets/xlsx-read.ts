@@ -603,6 +603,11 @@ export async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
   if (Object.keys(zip.files).some((p) => p.startsWith('xl/externalLinks/'))) lost.add('vínculos a otros libros (se conserva el último valor)')
   if (at(kid(wbXml, 'workbookPr'), 'date1904') === '1' || at(kid(wbXml, 'workbookPr'), 'date1904') === 'true') lost.add('sistema de fechas 1904 (las fechas se convierten al sistema 1900)')
 
+  if (kid(wbXml, 'workbookProtection')) lost.add('protección de hojas o del libro')
+  for (const dn of kids(kid(wbXml, 'definedNames'), 'definedName')) {
+    if (at(dn, 'name') === '_xlnm.Print_Titles' && /\$?[A-Z]+:\$?[A-Z]+/.test(text(dn).replace(/'[^']*'!/g, ''))) lost.add('columnas que se repiten al imprimir')
+  }
+
   const infos: SheetInfo[] = []
   for (const s of kids(kid(wbXml, 'sheets'), 'sheet')) {
     const rid = at(s, 'id')
@@ -626,6 +631,11 @@ export async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
     const sheetRoot = parseXml(head)
     info.validations = readValidations(sheetRoot, lost)
     if (/sparklineGroups/.test(head)) lost.add('minigráficos')
+    if (kid(sheetRoot, 'sheetProtection')) lost.add('protección de hojas o del libro')
+    if (/<(?:row|col)\b[^>]*\boutlineLevel="[1-9]/.test(xml)) lost.add('agrupaciones de filas o columnas')
+    if (/<(?:odd|even|first)(?:Header|Footer)[^>]*>[^<]/.test(head)) lost.add('encabezados y pies de página')
+    if (/<brk\b/.test(head)) lost.add('saltos de página manuales')
+    if (/<filterColumn\b[^>]*[^/]>/.test(head)) lost.add('criterios de los filtros (las filas ocultas siguen ocultas)')
     const drawing = kid(sheetRoot, 'drawing')
     if (drawing) {
       const rels = await readRels(zip, info.path)
@@ -711,6 +721,8 @@ export async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
             default:
               out.v = scalarOf(val)
           }
+          const runs = (val as { richText?: { font?: unknown }[] } | null)?.richText
+          if (runs && new Set(runs.map((t) => JSON.stringify(t.font))).size > 1) lost.add('texto con varios formatos en una misma celda')
           const note = cell.note as string | { texts?: { text: string }[] } | undefined
           if (note) out.note = typeof note === 'string' ? note : (note.texts ?? []).map((t) => t.text).join('')
         }
