@@ -55,3 +55,8 @@ capturas en `tests/e2e/capturas/`. En Linux necesitan `xvfb-run`.
 | Ctrl W / Ctrl Mayús T | Cerrar pestaña / reabrir la última cerrada |
 | Ctrl Tab / Ctrl Mayús Tab | Pestaña siguiente / anterior |
 | F1 | Todos los atajos, incluidos los de cada editor |
+
+## Licencia
+
+© 2026 JoseGR. Todos los derechos reservados: puedes instalarla y usarla gratis, pero no copiar ni
+repartir su código. Ver [LICENSE](LICENSE).

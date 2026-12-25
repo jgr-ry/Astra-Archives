@@ -245,6 +245,6 @@ describe('Hojas de cálculo', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Control+s')
     await hasText(page.locator('.toast-success'), 'Guardado «datos.csv»', 15000)
-    expect(await fs.readFile(csv, 'utf8')).toBe('Producto;Precio\r\nManzanas;1,25\r\nPeras;2,1\r\n;3,5\r\n')
+    expect(await fs.readFile(csv, 'utf8')).toBe('Producto;Precio\r\nManzanas;1,25\r\nPeras;2,10\r\n;3,5\r\n')
   })
 })
