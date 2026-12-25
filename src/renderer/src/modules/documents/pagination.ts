@@ -546,6 +546,8 @@ export const Pagination = Extension.create<PaginationOptions>({
             return
           }
           view.dispatch(view.state.tr.setMeta(paginationKey, result).setMeta('addToHistory', false))
+          // Se avisa con el cambio ya aplicado, no desde `apply`: aplicar un estado no debe tener efectos.
+          ext.options.onChange?.(result)
         })
       }
       if (cost < 12) return go()
@@ -564,7 +566,6 @@ export const Pagination = Extension.create<PaginationOptions>({
             const next = tr.getMeta(paginationKey) as PaginationResult | undefined
             if (next) {
               ext.storage.result = next
-              ext.options.onChange?.(next)
               return { result: next, deco: buildDecorations(state.doc, next) }
             }
             if (!tr.docChanged) return value

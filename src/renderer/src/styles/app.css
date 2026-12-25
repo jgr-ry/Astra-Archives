@@ -952,6 +952,18 @@ kbd {
 .settings-result {
   color: var(--text) !important;
 }
+.settings-progress {
+  width: 100%;
+  height: 6px;
+  margin-top: 6px;
+  accent-color: var(--accent);
+}
+.settings-notes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
 
 .shortcuts {
   margin: 0;

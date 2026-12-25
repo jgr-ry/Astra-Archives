@@ -65,6 +65,9 @@ export async function createSession(prefix = 'astra-e2e-') {
         console.error(`Error en la interfaz: ${e.message}`)
         void fs.appendFile(path.join(shots, 'errores-interfaz.txt'), line).catch(() => undefined)
       })
+      // ASTRA_E2E_FRENO=6 imita un equipo seis veces más lento (como los de GitHub).
+      const slow = Number(process.env['ASTRA_E2E_FRENO'] ?? 0)
+      if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
       await page.setViewportSize({ width: 1360, height: 860 })
       await page.waitForSelector('.shell')
       return { app, page }

@@ -29,8 +29,16 @@ describe('Ajustes, diagnóstico y actualizaciones', () => {
     })
   })
 
-  it('la comprobación de actualizaciones está desactivada por defecto y se puede lanzar a mano', async () => {
-    expect(await page.getByLabel('Comprobar al iniciar').isChecked()).toBe(false)
+  it('las actualizaciones vienen activadas, se pueden desactivar y se pueden buscar a mano', async () => {
+    const look = page.getByLabel('Buscar actualizaciones')
+    const alone = page.getByLabel('Instalar solas')
+    expect([await look.isChecked(), await alone.isChecked()]).toEqual([true, true])
+    // El ajuste se guarda antes de cambiar la casilla: `check()` exige que cambie al instante.
+    await look.click()
+    await until('sin buscar, tampoco se instalan solas', async () => (await alone.isDisabled()) && !(await alone.isChecked()))
+    await look.click()
+    await until('vuelven como estaban', () => alone.isChecked())
+    if (process.env['ASTRA_CAPTURA']) await page.screenshot({ path: process.env['ASTRA_CAPTURA'] })
     await page.getByRole('button', { name: 'Buscar ahora' }).click()
     await until('resultado de la búsqueda', async () => (await page.locator('.settings-result').count()) === 1, 20000)
     await page.getByRole('button', { name: 'Listo' }).click()

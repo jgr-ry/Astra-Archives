@@ -324,10 +324,15 @@ describe('Documentos', () => {
 
   it('«Alinear a la izquierda» funciona en un párrafo de estilo centrado (Cita)', async () => {
     const p = editor().locator('p', { hasText: 'Segundo.' })
-    await p.click()
-    await view(page).getByLabel('Estilo de párrafo').selectOption('Quote')
     const align = () => p.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).textAlign)
-    await until('cita centrada', async () => (await align()) === 'center')
+    // En un equipo lento, el editor puede no haber leído aún el cursor del clic: se repite como haría una persona.
+    await until('cita centrada', async () => {
+      await p.click()
+      await page.waitForTimeout(300)
+      await view(page).getByLabel('Estilo de párrafo').selectOption('Quote')
+      await page.waitForTimeout(100)
+      return (await align()) === 'center'
+    })
     await page.getByRole('button', { name: 'Alinear a la izquierda' }).click()
     await until('a la izquierda', async () => (await align()) === 'left')
     expect(await page.getByRole('button', { name: 'Centrar' }).getAttribute('aria-pressed')).toBe('false')

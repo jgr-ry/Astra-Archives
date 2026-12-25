@@ -10,7 +10,7 @@ import type {
   RecoverySnapshot,
   Settings
 } from '@shared/types'
-import { basename, samePath, versionDate } from '../lib/format'
+import { basename, releasePage, samePath, versionDate } from '../lib/format'
 import type { EditorHandle, EditorServices } from '../modules/types'
 
 /**
@@ -681,6 +681,12 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         dispatch({ type: 'settings', settings: await api.settings.update(patch) })
       },
 
+      async installUpdate() {
+        const res = await api.app.installUpdate()
+        if (!res.ok) fail('No se ha podido actualizar', res.error)
+        return res
+      },
+
       async discardRecovery(id: string) {
         await api.recovery.discard(id)
         dispatch({ type: 'recovery', recovery: await api.recovery.list() })
@@ -703,6 +709,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const unsaved = state.tabs.filter((t) => t.dirty).length
   useEffect(() => window.astra.app.setUnsavedCount(unsaved), [unsaved])
 
+  // Para no reiniciar por una actualización con algo a medias, y volver a abrir después lo que hay abierto.
+  const hold = !state.info || !!state.dialog
+  const files = state.tabs.map((t) => t.file.path).join('\n')
+  useEffect(() => window.astra.app.setUpdateState({ hold, files: files ? files.split('\n') : [] }), [hold, files])
+
   // Copias de recuperación periódicas mientras haya cambios sin guardar.
   const autosave = state.settings?.autosaveSeconds ?? 0
   useEffect(() => {
@@ -724,15 +735,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!alive) return
       dispatch({ type: 'init', info, library, settings, recovery })
       if (recovery.length) dispatch({ type: 'dialog', dialog: { type: 'recovery' } })
-      if (settings.checkUpdates) {
-        void api.app.checkForUpdates().then((u) => {
-          if (u.status === 'available' && u.url) {
-            const url = u.url
-            actions.toast('info', `Hay una versión nueva: ${u.latest}`, `Tienes la ${u.current}.`, {
-              label: 'Descargar',
-              run: () => void api.app.openReleasePage(url)
-            })
-          }
+      const updated = await api.app.takeUpdatedTo()
+      if (updated) {
+        actions.toast('success', `Astra Archives se ha actualizado a la versión ${updated}`, undefined, {
+          label: 'Ver novedades',
+          run: () => void api.app.openReleasePage(releasePage(updated))
         })
       }
       const pending = await api.app.takePendingOpens()
@@ -743,6 +750,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       api.settings.onChange((settings) => dispatch({ type: 'settings', settings })),
       api.files.onExternalChange((e) => dispatch({ type: 'external', path: e.path, deleted: e.deleted })),
       api.app.onOpenRequest((paths) => void actions.openPaths(paths)),
+      api.app.onUpdateAvailable((u) =>
+        actions.toast('info', `Astra Archives ${u.version} está disponible`, u.auto ? 'Se instalará sola cuando no estés usando el equipo.' : undefined, {
+          label: u.installable ? 'Instalar ahora' : 'Descargar',
+          run: () => void (u.installable ? actions.installUpdate() : api.app.openReleasePage(releasePage(u.version)))
+        })
+      ),
       api.app.onCloseRequest(() => {
         const dirty = stateRef.current.tabs.filter((t) => t.dirty).map((t) => t.id)
         if (dirty.length) dispatch({ type: 'dialog', dialog: { type: 'unsaved', tabIds: dirty, closingWindow: true } })

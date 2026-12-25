@@ -120,8 +120,10 @@ export interface Settings {
   autosaveSeconds: number
   /** Copias anteriores que se guardan de cada archivo al sobrescribirlo. */
   versionsToKeep: number
-  /** Comprobar actualizaciones al iniciar (la única función que usa Internet). Desactivado por defecto. */
+  /** Buscar actualizaciones al iniciar y cada 6 horas (la única función que usa Internet). */
   checkUpdates: boolean
+  /** Descargarlas de fondo e instalarlas cuando nadie usa el equipo. */
+  autoUpdate: boolean
 }
 
 export interface RecoverySnapshot {
@@ -170,9 +172,18 @@ export interface FileFilter {
 }
 
 export type UpdateInfo =
-  | { status: 'available'; current: string; latest: string; url?: string; notes?: string }
-  | { status: 'current'; current: string; latest: string }
-  | { status: 'unavailable' | 'error'; current: string; message: string }
+  | { status: 'available'; current: string; latest: string; notes: string[]; installable: boolean }
+  | { status: 'current'; current: string }
+  | { status: 'error'; current: string; message: string }
+
+export type UpdateProgress = { kind: 'downloading'; done: number; total: number } | { kind: 'installing' }
+
+/** Aviso de versión nueva. `auto`: se instalará sola; `installable`: esta copia puede instalarla. */
+export interface UpdateOffer {
+  version: string
+  auto: boolean
+  installable: boolean
+}
 
 export interface AssociationState {
   /** Solo en la versión instalada para Windows. */

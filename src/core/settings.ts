@@ -7,7 +7,8 @@ export const DEFAULT_SETTINGS: Settings = {
   accent: '#5b5bd6',
   autosaveSeconds: 30,
   versionsToKeep: 10,
-  checkUpdates: false
+  checkUpdates: true,
+  autoUpdate: true
 }
 
 const THEMES: ThemePreference[] = ['system', 'light', 'dark']
@@ -25,7 +26,12 @@ export function sanitizeSettings(raw: unknown): Settings {
   if (typeof r.versionsToKeep === 'number' && Number.isFinite(r.versionsToKeep)) {
     s.versionsToKeep = Math.min(100, Math.max(1, Math.round(r.versionsToKeep)))
   }
-  if (typeof r.checkUpdates === 'boolean') s.checkUpdates = r.checkUpdates
+  // Hasta la 0.1.2 `checkUpdates` venía desactivado y no había `autoUpdate`: aquel «no» era el valor de
+  // fábrica, no una elección, así que esos ajustes toman los valores de ahora.
+  if (typeof r.autoUpdate === 'boolean') {
+    s.autoUpdate = r.autoUpdate
+    if (typeof r.checkUpdates === 'boolean') s.checkUpdates = r.checkUpdates
+  }
   return s
 }
 

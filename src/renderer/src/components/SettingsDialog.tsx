@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { AssociationState, ThemePreference, UpdateInfo } from '@shared/types'
+import type { AssociationState, ThemePreference, UpdateInfo, UpdateProgress } from '@shared/types'
+import { releasePage } from '../lib/format'
 import { useStore } from '../state/store'
 import { Modal } from './Dialogs'
 
@@ -71,41 +72,78 @@ function Updates() {
   const { state, actions } = useStore()
   const [result, setResult] = useState<UpdateInfo | null>(null)
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<UpdateProgress | null>(null)
+  useEffect(() => window.astra.app.onUpdateProgress(setProgress), [])
   const s = state.settings!
+  const percent = progress?.kind === 'downloading' && progress.total ? Math.floor((progress.done / progress.total) * 100) : null
+  const status = progress
+    ? progress.kind === 'installing'
+      ? 'Instalando… Astra Archives se cerrará y se volverá a abrir sola.'
+      : `Descargando… ${percent ?? 0} %`
+    : result?.status === 'available'
+      ? `Hay una versión nueva: ${result.latest}.`
+      : result?.status === 'current'
+        ? `Tienes la última versión (${result.current}).`
+        : result?.message
   return (
     <div className="setting">
       <div>
         <h3>Actualizaciones</h3>
-        <p>
-          Es la única función que usa Internet: consulta en GitHub si hay una versión nueva y te ofrece la descarga.
-          No instala nada por su cuenta.
-        </p>
+        <p>Es la única función que usa Internet: busca en GitHub si hay una versión nueva al abrir la aplicación y cada 6 horas.</p>
         <label className="settings-check">
           <input
             type="checkbox"
             checked={s.checkUpdates}
             onChange={(e) => void actions.updateSettings({ checkUpdates: e.target.checked })}
           />
-          Comprobar al iniciar
+          Buscar actualizaciones
         </label>
-        {result && (
+        <br />
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={s.checkUpdates && s.autoUpdate}
+            disabled={!s.checkUpdates}
+            onChange={(e) => void actions.updateSettings({ autoUpdate: e.target.checked })}
+          />
+          Instalar solas
+        </label>
+        <p>
+          Se descargan de fondo y se instalan cuando no estás usando el equipo, nunca con cambios sin guardar. Después se
+          vuelven a abrir tus archivos.
+        </p>
+        {status && (
           <p className="settings-result" role="status">
-            {result.status === 'available'
-              ? `Hay una versión nueva: ${result.latest}.`
-              : result.status === 'current'
-                ? `Tienes la última versión (${result.current}).`
-                : result.message}
+            {status}
           </p>
         )}
+        {percent !== null && <progress className="settings-progress" max={100} value={percent} aria-label="Descarga de la actualización" />}
+        {!progress && result?.status === 'available' && result.notes.length > 0 && (
+          <ul className="settings-notes">
+            {result.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        )}
       </div>
-      {result?.status === 'available' && result.url ? (
-        <button className="btn btn-primary" onClick={() => void window.astra.app.openReleasePage(result.url!)}>
-          Descargar
+      {result?.status === 'available' ? (
+        <button
+          className="btn btn-primary"
+          disabled={busy || !!progress}
+          onClick={async () => {
+            if (!result.installable) return void window.astra.app.openReleasePage(releasePage(result.latest))
+            setBusy(true)
+            const res = await actions.installUpdate()
+            setBusy(false)
+            if (!res.ok) setProgress(null)
+          }}
+        >
+          {result.installable ? 'Instalar ahora' : 'Descargar'}
         </button>
       ) : (
         <button
           className="btn"
-          disabled={busy}
+          disabled={busy || !!progress}
           onClick={async () => {
             setBusy(true)
             setResult(await window.astra.app.checkForUpdates())

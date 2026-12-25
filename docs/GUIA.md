@@ -60,8 +60,9 @@ presentaciones y PDF. Todo se procesa en tu equipo: no necesita cuenta ni conexi
 
 ## Privacidad y seguridad
 
-- Ningún archivo sale de tu equipo. La única conexión a Internet opcional es la comprobación de
-  actualizaciones, desactivada por defecto en *Ajustes*.
+- Ningún archivo sale de tu equipo. La única conexión a Internet es la de las
+  actualizaciones, que puedes desactivar en *Ajustes*. Se descargan de fondo y se instalan cuando no
+  estás usando el equipo, nunca con cambios sin guardar; después se vuelven a abrir tus archivos.
 - No se ejecutan macros ni el JavaScript de los PDF.
 - La aplicación solo puede leer o escribir los archivos y carpetas que tú eliges.
 

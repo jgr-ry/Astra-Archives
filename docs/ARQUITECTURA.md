@@ -38,7 +38,7 @@ src/
     print.ts       HTML → PDF e impresión en una sesión aislada (sin scripts ni red)
     log.ts         Registro de diagnóstico en la carpeta de datos
     associations.ts Asociación de formatos en Windows (con consentimiento)
-    updates.ts     Comprobación de actualizaciones (opcional, desactivada por defecto)
+    updates.ts     Actualizaciones: buscar, descargar, comprobar e instalar en un momento tranquilo
     modules/       Canales IPC propios de cada módulo (mod:<módulo>:*)
   preload/       Puente mínimo y tipado (window.astra)
   renderer/      Interfaz React
@@ -80,8 +80,11 @@ cambios, historial de deshacer ni posición. La lectura y la escritura de los fo
   abren en el navegador del sistema.
 - Los archivos con macros (`.docm`, `.xlsm`…) se rechazan; las macros de un `.xlsx`/`.pptx` no se
   ejecutan ni se conservan. El JavaScript y los formularios XFA de los PDF no se ejecutan.
-- No hay telemetría ni servicios en la nube. La única conexión opcional es la comprobación de
-  actualizaciones en GitHub, desactivada por defecto.
+- No hay telemetría ni servicios en la nube. La única conexión es la de las actualizaciones en
+  GitHub, que se puede desactivar. Solo se instala un archivo de una versión publicada en este
+  repositorio cuyo tamaño y SHA-256 sean los que da GitHub. Por su cuenta, solo tras 5 minutos sin
+  nadie en el equipo, sin nada a pantalla completa, sin cámara ni micrófono en uso y sin cambios sin
+  guardar; un intento fallido no se repite solo.
 - El OCR se hace en el equipo con tesseract.js y los datos de idioma incluidos en la aplicación.
 
 ## Guardado y recuperación

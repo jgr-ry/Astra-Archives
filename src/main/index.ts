@@ -13,6 +13,7 @@ import { installCrashLogging, log } from './log'
 import { registerIpc, type MainContext } from './ipc'
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol'
 import { JsonStore } from './store'
+import { Updater, filesAfterUpdate } from './updates'
 import { FileWatcher } from './watcher'
 
 const isDev = !!process.env['ELECTRON_RENDERER_URL']
@@ -46,8 +47,12 @@ if (!app.requestSingleInstanceLock()) {
     uiReady: false,
     granted: new Set(),
     unsaved: 0,
-    allowClose: false
+    allowClose: false,
+    updateHold: true,
+    openFiles: []
   }
+  // Tras una actualización vuelven los archivos que estaban abiertos.
+  ctx.pendingOpens.unshift(...filesAfterUpdate().filter((f) => !ctx.pendingOpens.includes(f)))
   ctx.pendingOpens.forEach((p) => ctx.granted.add(p))
 
   app.on('second-instance', (_e, argv) => {
@@ -173,13 +178,18 @@ if (!app.requestSingleInstanceLock()) {
     const watcher = new FileWatcher((event) => mainWindow?.webContents.send(IPC.filesExternalChange, event))
 
     Object.assign(ctx, { library, settings, watcher, dirs, window: () => mainWindow })
-    registerIpc(ctx as MainContext)
+    const updater = new Updater(ctx as MainContext)
+    registerIpc(ctx as MainContext, updater)
     createWindow(settings, windowState)
+    updater.start()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow(settings, windowState)
     })
-    app.on('before-quit', () => watcher.dispose())
+    app.on('before-quit', () => {
+      watcher.dispose()
+      updater.stop()
+    })
   })
 
   app.on('window-all-closed', () => {

@@ -3,6 +3,8 @@ import type {
   AssociationState,
   FileFilter,
   UpdateInfo,
+  UpdateOffer,
+  UpdateProgress,
   PickedFile,
   PrintOptions,
   SavedFile,
@@ -40,8 +42,16 @@ export interface AstraApi {
     printToPdf(html: string, options?: PrintOptions): Promise<Result<Uint8Array>>
     /** Abre el diálogo de impresión de Windows para un HTML autocontenido. */
     printHtml(html: string, options?: PrintOptions): Promise<Result<void>>
-    /** Consulta si hay una versión nueva (usa Internet; solo a petición o si está activado). */
+    /** Consulta si hay una versión nueva (usa Internet). */
     checkForUpdates(): Promise<UpdateInfo>
+    /** Descarga la versión encontrada, la comprueba y la instala: si sale bien, la aplicación se reinicia. */
+    installUpdate(): Promise<Result<void>>
+    onUpdateAvailable(cb: (offer: UpdateOffer) => void): () => void
+    onUpdateProgress(cb: (p: UpdateProgress) => void): () => void
+    /** Versión a la que se acaba de actualizar (una sola vez), para contar las novedades. */
+    takeUpdatedTo(): Promise<string | null>
+    /** Si reiniciar ahora haría perder algo a medias, y qué archivos volver a abrir después. */
+    setUpdateState(state: { hold: boolean; files: string[] }): void
     /** Abre en el navegador la página de descarga de una versión (solo github.com). */
     openReleasePage(url: string): Promise<void>
     /** Abre la carpeta de registros de diagnóstico. */
@@ -126,6 +136,11 @@ export const IPC = {
   printToPdf: 'app:print-to-pdf',
   printHtml: 'app:print-html',
   checkUpdates: 'app:check-updates',
+  installUpdate: 'app:install-update',
+  updateAvailable: 'app:update-available',
+  updateProgress: 'app:update-progress',
+  updatedTo: 'app:updated-to',
+  updateState: 'app:update-state',
   openReleasePage: 'app:open-release-page',
   openLogs: 'app:open-logs',
   logError: 'app:log-error',

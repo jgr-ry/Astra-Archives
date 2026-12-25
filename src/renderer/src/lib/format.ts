@@ -54,3 +54,7 @@ export function greeting(now = new Date()): string {
   if (h >= 13 && h < 21) return 'Buenas tardes'
   return 'Buenas noches'
 }
+
+/** Página de una versión publicada, para leer sus novedades o descargarla. */
+export const releasePage = (version: string) =>
+  `https://github.com/jgr-ry/Astra-Archives/releases/tag/v${encodeURIComponent(version)}`

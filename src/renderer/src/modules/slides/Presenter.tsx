@@ -78,10 +78,13 @@ export function Presenter({ pres, start, presenter, mediaUrl, onExit }: Presente
     // Pantalla completa del sistema (si no se puede, se queda en la ventana).
     if (el && !document.fullscreenElement) el.requestFullscreen?.().catch(() => undefined)
     // Esc en pantalla completa lo consume el sistema (sale de pantalla completa): se termina también la presentación.
-    let wasFull = false
+    // Si la presentación anterior aún se estaba cerrando, su salida de pantalla completa puede llegar justo
+    // después de entrar en esta: esa no la ha pedido nadie, y la presentación sigue en la ventana.
+    let fullAt = 0
     const onFs = () => {
-      if (document.fullscreenElement) wasFull = true
-      else if (wasFull) exitRef.current()
+      if (document.fullscreenElement) fullAt = Date.now()
+      else if (fullAt && Date.now() - fullAt > 400) exitRef.current()
+      else fullAt = 0
     }
     document.addEventListener('fullscreenchange', onFs)
     const timer = window.setInterval(() => setNow(Date.now()), 1000)

@@ -92,7 +92,7 @@ Letters, reports, invoices, budgets, pitches: pick one and fill it in. Your rece
 > [!NOTE]
 > The installer is not code-signed yet, so Windows SmartScreen may warn the first time: choose **More info → Run anyway**.
 
-**Updates:** checking GitHub for new versions is **off by default**; turn it on in *Ajustes* (Ctrl ,). Installing Astra Archives does not take over your `.docx` or `.pdf` files.
+**Updates:** they install themselves, like in Astra. The app looks for new versions on GitHub at start and every 6 hours, downloads them in the background and installs them when you’re not using the PC, never with unsaved changes; then it reopens your files. You can turn that off in *Ajustes* (Ctrl ,). Installing Astra Archives does not take over your `.docx` or `.pdf` files.
 
 <a id="features"></a>
 
@@ -147,7 +147,7 @@ Letters, reports, invoices, budgets, pitches: pick one and fill it in. Your rece
 ## 🔒 Privacy
 
 - **Everything is processed on your PC**, text recognition (OCR) included.
-- **No account, no telemetry, no cloud.** The only connection is the optional update check, which is off by default.
+- **No account, no telemetry, no cloud.** The only connection is the one for updates, and you can turn it off.
 - **Office macros and JavaScript inside PDFs are never run.**
 - The app only opens the files and folders you choose.
 

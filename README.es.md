@@ -92,7 +92,7 @@ Cartas, informes, facturas, presupuestos, presentaciones: elige una y rellénala
 > [!NOTE]
 > El instalador aún no está firmado, así que Windows SmartScreen puede avisar la primera vez: elige **Más información → Ejecutar de todas formas**.
 
-**Actualizaciones:** buscar versiones nuevas en GitHub viene **desactivado**; actívalo en *Ajustes* (Ctrl ,). Instalar Astra Archives no cambia con qué se abren tus `.docx` o `.pdf`.
+**Actualizaciones:** se instalan solas, como en Astra. Busca versiones nuevas en GitHub al abrirse y cada 6 horas, las descarga de fondo y las instala cuando no estás usando el PC, nunca con cambios sin guardar; después vuelve a abrir tus archivos. Puedes desactivarlo en *Ajustes* (Ctrl ,). Instalar Astra Archives no cambia con qué se abren tus `.docx` o `.pdf`.
 
 <a id="features"></a>
 
@@ -147,7 +147,7 @@ Cartas, informes, facturas, presupuestos, presentaciones: elige una y rellénala
 ## 🔒 Privacidad
 
 - **Todo se procesa en tu PC**, incluido el reconocimiento de texto (OCR).
-- **Sin cuentas, sin telemetría, sin nube.** La única conexión es la búsqueda opcional de actualizaciones, desactivada de serie.
+- **Sin cuentas, sin telemetría, sin nube.** La única conexión es la de las actualizaciones, y se puede desactivar.
 - **Nunca se ejecutan las macros de Office ni el JavaScript de los PDF.**
 - La app solo abre los archivos y carpetas que eliges.
 

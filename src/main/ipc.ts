@@ -26,7 +26,7 @@ import { registerModules } from './modules'
 import { associate, associationsAvailable, dissociate, isAssociated } from './associations'
 import { log, logDir } from './log'
 import { printHtml, printHtmlToPdf } from './print'
-import { checkForUpdates } from './updates'
+import { takeUpdatedTo, updateMessage, type Updater } from './updates'
 import type { JsonStore } from './store'
 import type { FileWatcher } from './watcher'
 
@@ -46,6 +46,10 @@ export interface MainContext {
   unsaved: number
   /** El usuario confirmó cerrar sin guardar. */
   allowClose: boolean
+  /** La interfaz tiene algo a medias (un diálogo, una presentación): no es momento de reiniciar. */
+  updateHold: boolean
+  /** Archivos abiertos, para volver a abrirlos tras una actualización. */
+  openFiles: string[]
 }
 
 const NEW_NAMES: Record<DocKind, string> = {
@@ -85,7 +89,7 @@ function requirePath(value: unknown): string {
   return path.resolve(value)
 }
 
-export function registerIpc(ctx: MainContext) {
+export function registerIpc(ctx: MainContext, updater: Updater) {
   const send = (channel: string, payload: unknown) => ctx.window()?.webContents.send(channel, payload)
 
   const updateLibrary = async (fn: (l: LibraryState) => LibraryState) => {
@@ -131,7 +135,23 @@ export function registerIpc(ctx: MainContext) {
     ctx.window()?.close()
   })
 
-  ipcMain.handle(IPC.checkUpdates, () => checkForUpdates())
+  ipcMain.handle(IPC.checkUpdates, () => updater.check())
+  ipcMain.handle(IPC.installUpdate, () =>
+    attempt(async () => {
+      try {
+        await updater.install()
+      } catch (err) {
+        throw new AstraError('unknown', updateMessage(err))
+      }
+    })
+  )
+  ipcMain.handle(IPC.updatedTo, () => takeUpdatedTo())
+  ipcMain.on(IPC.updateState, (_e, state: { hold?: unknown; files?: unknown } | undefined) => {
+    ctx.updateHold = state?.hold !== false
+    ctx.openFiles = (Array.isArray(state?.files) ? state.files : [])
+      .filter((f): f is string => typeof f === 'string' && path.isAbsolute(f) && isPathGranted(ctx.library.get(), ctx.granted, f))
+      .slice(0, 50)
+  })
   ipcMain.handle(IPC.openReleasePage, async (_e, url: unknown) => {
     if (typeof url === 'string' && /^https:\/\/github\.com\//.test(url)) await shell.openExternal(url)
   })
