@@ -43,6 +43,7 @@ if (!app.requestSingleInstanceLock()) {
   let mainWindow: BrowserWindow | null = null
   const ctx: Partial<MainContext> & { pendingOpens: string[]; granted: Set<string> } = {
     pendingOpens: filesFromArgv(process.argv),
+    uiReady: false,
     granted: new Set(),
     unsaved: 0,
     allowClose: false
@@ -52,10 +53,12 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_e, argv) => {
     const files = filesFromArgv(argv)
     files.forEach((p) => ctx.granted.add(p))
+    // Mientras arranca, la interfaz aún no escucha: los recogerá con los del inicio.
+    if (!mainWindow || !ctx.uiReady) ctx.pendingOpens.push(...files)
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore()
       mainWindow.focus()
-      if (files.length) mainWindow.webContents.send(IPC.openRequest, files)
+      if (files.length && ctx.uiReady) mainWindow.webContents.send(IPC.openRequest, files)
     }
   })
 
@@ -124,6 +127,7 @@ if (!app.requestSingleInstanceLock()) {
     })
     mainWindow.on('closed', () => {
       mainWindow = null
+      ctx.uiReady = false
     })
 
     // La ventana nunca navega fuera de la aplicación; los enlaces externos se abren en el navegador.

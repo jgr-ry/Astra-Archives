@@ -39,6 +39,8 @@ export interface MainContext {
   /** Rutas concedidas en esta sesión (diálogos, argumentos de inicio). */
   granted: Set<string>
   pendingOpens: string[]
+  /** La interfaz ya ha recogido los archivos del inicio y escucha los siguientes. */
+  uiReady: boolean
   mica: boolean
   /** Pestañas con cambios sin guardar, según la interfaz. */
   unsaved: number
@@ -111,7 +113,10 @@ export function registerIpc(ctx: MainContext) {
     documentsDir: app.getPath('documents')
   }))
 
-  ipcMain.handle(IPC.takePendingOpens, () => ctx.pendingOpens.splice(0))
+  ipcMain.handle(IPC.takePendingOpens, () => {
+    ctx.uiReady = true
+    return ctx.pendingOpens.splice(0)
+  })
 
   ipcMain.on(IPC.unsavedCount, (_e, n: unknown) => {
     ctx.unsaved = typeof n === 'number' && n > 0 ? Math.floor(n) : 0
