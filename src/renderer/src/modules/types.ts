@@ -9,6 +9,8 @@ import type { Tab } from '../state/store'
  * guardar y de cambios externos. El editor solo edita y sabe convertir su contenido a bytes.
  */
 export interface EditorHandle {
+  /** Termina los ajustes que el editor tenga a medias, para que entren en lo que se va a guardar. */
+  settle?(): Promise<void>
   /** Contenido actual en el formato del archivo abierto (docx, xlsx, pptx, csv o pdf). */
   serialize(): Promise<Uint8Array>
   /**

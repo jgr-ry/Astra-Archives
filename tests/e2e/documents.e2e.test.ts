@@ -258,6 +258,44 @@ describe('Documentos', () => {
     return file
   }
 
+  /** Hace que el disco tarde en terminar cada guardado, para poder actuar mientras tanto. */
+  const slowDisk = (ms: number) =>
+    app.evaluate((_e, ms) => {
+      const p = process.getBuiltinModule('node:fs').promises as any
+      p.__rename ??= p.rename
+      p.rename = ms ? async (...a: unknown[]) => (await new Promise((r) => setTimeout(r, ms)), p.__rename(...a)) : p.__rename
+    }, ms)
+
+  it('lo que se escribe mientras se guarda sigue pendiente de guardar (antes se perdía al cerrar)', async () => {
+    const file = await openNew('Mientras.docx', [new D.Paragraph('Hola')])
+    const dirty = page.locator('.tab[aria-selected="true"] .tab-dirty')
+    const text = async () => textOf((await readDocx(new Uint8Array(await fs.readFile(file)))).doc)
+    await editor().locator('p', { hasText: 'Hola' }).click()
+    await page.waitForTimeout(300)
+    await page.keyboard.press('End')
+    await page.keyboard.type(' uno')
+    await slowDisk(1200)
+    try {
+      await page.keyboard.press('Control+s')
+      await page.waitForTimeout(500)
+      await page.keyboard.type(' dos')
+      await until('primer guardado', async () => (await text()).includes('uno'))
+      await page.waitForTimeout(500)
+      expect(await text()).not.toContain('dos')
+      expect(await dirty.count()).toBe(1)
+      // Guardar dos veces seguidas no es un conflicto con otra aplicación.
+      await page.keyboard.press('Control+s')
+      await page.waitForTimeout(300)
+      await page.keyboard.type(' tres')
+      await page.keyboard.press('Control+s')
+      await until('último guardado', async () => (await text()).includes('dos tres'), 15000)
+      await until('sin cambios', async () => (await dirty.count()) === 0)
+      expect(await page.locator('.dialog').count()).toBe(0)
+    } finally {
+      await slowDisk(0)
+    }
+  })
+
   it('pegar texto con color de otra aplicación se puede guardar (antes fallaba con «Invalid hex value»)', async () => {
     const file = await openNew('Color.docx', ['Primero.', 'Segundo.', 'Tercero.'].map((t) => new D.Paragraph(t)))
     await editor().locator('p', { hasText: 'Tercero.' }).click()

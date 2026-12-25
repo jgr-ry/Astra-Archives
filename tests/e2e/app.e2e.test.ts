@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { promises as fs } from 'node:fs'
+import { promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from 'playwright-core'
 import {
@@ -10,11 +10,14 @@ import {
   hasText,
   hasTheme,
   quit,
+  root,
   samplePdf,
   shots,
   until,
   view
 } from './helpers'
+
+const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }
 
 let work: string
 let docs: string
@@ -129,7 +132,7 @@ describe('Astra Archives (aplicación completa)', () => {
     await page.keyboard.press('Control+,')
     await page.getByRole('button', { name: 'Oscuro', exact: true }).click()
     await hasTheme(page, 'dark')
-    expect(await page.locator('.settings').textContent()).toContain('Astra Archives 0.1.0')
+    expect(await page.locator('.settings').textContent()).toContain(`Astra Archives ${version}`)
     await page.screenshot({ path: path.join(shots, '05-ajustes-oscuro.png') })
     await page.getByRole('button', { name: 'Listo' }).click()
 

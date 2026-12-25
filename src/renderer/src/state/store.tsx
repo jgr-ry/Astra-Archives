@@ -91,7 +91,8 @@ type Action =
   | { type: 'view'; view: View }
   | { type: 'open-tab'; file: OpenedFile; initialBytes?: Uint8Array; recoveryId?: string }
   | { type: 'dirty'; id: string; dirty: boolean }
-  | { type: 'saved'; id: string; stamp: FileStamp; path?: string }
+  /** `dirty`: se siguió editando mientras se guardaba, así que quedan cambios pendientes. */
+  | { type: 'saved'; id: string; stamp: FileStamp; path?: string; dirty: boolean }
   | { type: 'replace-tab'; id: string; file: OpenedFile }
   | { type: 'close-tab'; id: string }
   | { type: 'external'; path: string; deleted: boolean }
@@ -184,7 +185,7 @@ function reducer(state: State, action: Action): State {
           t.id === action.id
             ? {
                 ...t,
-                dirty: false,
+                dirty: action.dirty,
                 external: undefined,
                 file: {
                   ...t.file,
@@ -281,10 +282,36 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       }
     }
 
-    /** Guarda en el mismo archivo. `force` sobrescribe aunque haya cambiado fuera. Devuelve si se guardó. */
-    const save = async (id: string, force = false): Promise<boolean> => {
+    /** Cambios hechos en cada pestaña: comparándolos se sabe si se editó mientras se guardaba. */
+    const edits = new Map<string, number>()
+    const editsOf = (id: string) => edits.get(id) ?? 0
+
+    /** Los guardados de una misma pestaña van de uno en uno: a la vez parecerían un conflicto. */
+    const saving = new Map<string, Promise<unknown>>()
+    const inTurn = (id: string, task: () => Promise<boolean>): Promise<boolean> => {
+      const run = (saving.get(id) ?? Promise.resolve()).then(task)
+      const settled = run.catch(() => undefined).then(() => {
+        if (saving.get(id) === settled) saving.delete(id)
+      })
+      saving.set(id, settled)
+      return run
+    }
+
+    /** Anota el guardado y espera a que la pestaña lo refleje, para que el siguiente parta de ahí. */
+    const markSaved = async (tab: Tab, stamp: FileStamp, editsAtStart: number, path?: string) => {
+      const dirty = editsOf(tab.id) !== editsAtStart
+      dispatch({ type: 'saved', id: tab.id, stamp, path, dirty })
+      if (!dirty) void api.recovery.discard(tab.recoveryId)
+      for (let i = 0; i < 50 && tabById(tab.id) && tabById(tab.id)?.file.stamp !== stamp; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+
+    const saveNow = async (id: string, force = false): Promise<boolean> => {
       const tab = tabById(id)
       if (!tab) return false
+      await editorHandles.get(id)?.settle?.()
+      const before = editsOf(id)
       const data = await serialize(tab)
       if (!data) return false
       const res = await api.files.save(tab.file.path, data, force ? null : tab.file.stamp)
@@ -293,15 +320,19 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         else fail(`No se ha podido guardar «${tab.file.name}»`, res.error)
         return false
       }
-      dispatch({ type: 'saved', id, stamp: res.value })
-      void api.recovery.discard(tab.recoveryId)
+      await markSaved(tab, res.value, before)
       toast('success', `Guardado «${tab.file.name}»`)
       return true
     }
 
-    const saveAs = async (id: string): Promise<boolean> => {
+    /** Guarda en el mismo archivo. `force` sobrescribe aunque haya cambiado fuera. Devuelve si se guardó. */
+    const save = (id: string, force = false) => inTurn(id, () => saveNow(id, force))
+
+    const saveAsNow = async (id: string): Promise<boolean> => {
       const tab = tabById(id)
       if (!tab) return false
+      await editorHandles.get(id)?.settle?.()
+      const before = editsOf(id)
       const data = await serialize(tab)
       if (!data) return false
       const f = tab.file.format
@@ -315,12 +346,13 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       }
       if (!res.value) return false
       void api.files.unwatch(tab.file.path)
-      dispatch({ type: 'saved', id, stamp: res.value.stamp, path: res.value.path })
+      await markSaved(tab, res.value.stamp, before, res.value.path)
       void api.files.watch(res.value.path, res.value.stamp)
-      void api.recovery.discard(tab.recoveryId)
       toast('success', `Guardado como «${res.value.name}»`)
       return true
     }
+
+    const saveAs = (id: string) => inTurn(id, () => saveAsNow(id))
 
     const reloadTab = async (id: string) => {
       const tab = stateRef.current.tabs.find((t) => t.id === id)
@@ -340,6 +372,7 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
         void api.recovery.discard(tab.recoveryId)
       }
       editorHandles.delete(id)
+      edits.delete(id)
       dispatch({ type: 'close-tab', id })
     }
 
@@ -389,7 +422,10 @@ function useActions(state: State, dispatch: React.Dispatch<Action>) {
       save,
       saveAs,
       closeTabNow,
-      setDirty: (id: string, dirty: boolean) => dispatch({ type: 'dirty', id, dirty }),
+      setDirty: (id: string, dirty: boolean) => {
+        if (dirty) edits.set(id, editsOf(id) + 1)
+        dispatch({ type: 'dirty', id, dirty })
+      },
 
       async exportPdf(id: string) {
         const tab = tabById(id)

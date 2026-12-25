@@ -1,7 +1,7 @@
 {
   "name": "astra-archives",
   "productName": "Astra Archives",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Suite ofimática todo en uno para Windows: documentos, hojas de cálculo, presentaciones y PDF.",
   "main": "out/main/index.js",
   "author": "jgr-ry",
@@ -62,6 +62,7 @@
   },
   "overrides": {
     "uuid": "^11.1.1",
-    "image-size": "^2.0.4"
+    "image-size": "^2.0.4",
+    "exceljs": { "unzipper": "^0.12.5" }
   }
 }

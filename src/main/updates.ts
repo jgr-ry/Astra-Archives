@@ -9,11 +9,11 @@ import { log } from './log'
  *
  * Consulta la última versión publicada en GitHub (HTTPS) y, si es más nueva, ofrece abrir la página de
  * descarga en el navegador. No descarga ni ejecuta nada por su cuenta: el usuario instala el
- * instalador oficial. Las versiones se publican en un repositorio público solo de lanzamientos,
- * porque el del código es privado.
+ * instalador oficial. Las versiones se publican como Releases del propio repositorio: mientras sea
+ * privado, GitHub responde 404 a las copias instaladas y no verán las versiones nuevas.
  */
 
-export const RELEASES_REPO = 'jgr-ry/Astra-Archives-Updates'
+export const RELEASES_REPO = 'jgr-ry/Astra-Archives'
 const API = `https://api.github.com/repos/${RELEASES_REPO}/releases/latest`
 
 export async function checkForUpdates(): Promise<UpdateInfo> {

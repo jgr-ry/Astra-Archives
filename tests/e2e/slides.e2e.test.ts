@@ -611,6 +611,8 @@ describe('Presentaciones', () => {
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Texto con menú')
     // «Pegar» del menú del texto pega como Ctrl V.
     await page.keyboard.press('End')
+    // El editor tarda un instante en leer el cursor; sin esperar, pegaría sobre todo el texto seleccionado.
+    await page.waitForTimeout(150)
     await page.mouse.click(box.x + 10, box.y + box.height / 2, { button: 'right' })
     await menu.getByRole('menuitem', { name: 'Pegar' }).click()
     await hasText(editor, 'Texto con menúTexto con menú')

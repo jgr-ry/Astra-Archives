@@ -41,8 +41,8 @@ describe('Guardado, exportación y recuperación', () => {
     await page.keyboard.press('Control+s')
     await page.waitForSelector('.dialog:has-text("ha cambiado en el disco")')
     await page.getByRole('button', { name: 'Reemplazar' }).click()
-    await hasText(page.locator('.toast-success'), 'Guardado')
-    expect(Buffer.compare(await fs.readFile(pdfPath), original)).toBe(0)
+    // El aviso «Guardado» del guardado anterior puede seguir a la vista: se mira el archivo.
+    await until('archivo reemplazado', async () => Buffer.compare(await fs.readFile(pdfPath), original) === 0)
   })
 
   it('exporta a PDF con el diálogo «Guardar como» sin tocar el original', async () => {

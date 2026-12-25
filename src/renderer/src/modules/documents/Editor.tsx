@@ -261,9 +261,13 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
     onUpdate: () => setDirtyRef.current(true)
   })
 
+  /** Actualización pendiente de las páginas del índice recién insertado; el guardado la espera. */
+  const tocRefresh = useRef<(() => Promise<void>) | null>(null)
+
   /* Registro de guardado y exportación */
   useEffect(() => {
     register({
+      settle: async () => tocRefresh.current?.(),
       serialize: () => docxClient.write(editor.getJSON() as PMNode),
       toPrintableHtml: async () => ({ html: printableHtml(jsonWithToc(editor, paginationRef.current)) })
     })
@@ -310,7 +314,15 @@ function DocumentEditor({ tab, setDirty, register, services, initial }: EditorPr
   const insertToc = () => {
     const had = refreshToc(editor, paginationRef.current, true)
     // Tras insertarlo, la paginación cambia: se actualizan los números cuando se estabiliza.
-    window.setTimeout(() => !editor.isDestroyed && refreshToc(editor, paginationRef.current, false), 400)
+    const done = new Promise<void>((resolve) =>
+      window.setTimeout(() => {
+        if (!editor.isDestroyed) refreshToc(editor, paginationRef.current, false)
+        if (tocRefresh.current === wait) tocRefresh.current = null
+        resolve()
+      }, 400)
+    )
+    const wait = () => done
+    tocRefresh.current = wait
     if (had) services.toast('success', 'Índice actualizado')
   }
 
